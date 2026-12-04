@@ -95,21 +95,12 @@ ROOT = Path(__file__).resolve().parent.parent
 PROFILE_PATH       = ROOT / "src/data/john_profile.json"
 DEFAULT_JD_DIR     = ROOT / "data_raw/jd/txt"
 JD_BLUEPRINT_DIR   = ROOT / "src/data/jd"
-TEMPLATE_PATH      = ROOT / "data_raw/resume/txt/JohnHauResume2026_MorganStanley.md"
+TEMPLATE_PATH      = ROOT / "data_raw/resume/txt/JohnHauResumeTemplate_V3_20261204.md"
 
 DATE_STAMP    = datetime.now().strftime("%d%b%Y").upper()   # e.g. 31MAR2026
 RESUME_YEAR   = datetime.now().strftime("%Y")               # e.g. 2026
 
 # ── v2-only: bold-markup + text-normalization helpers ─────────────────────────
-
-# Matches "27 years", "27+ years", "27.33 years experience" etc. — case-insensitive
-YEARS_FIGURE_RE = re.compile(r"\b27(?:\.\d+)?\+?\s+years?\b", re.IGNORECASE)
-
-
-def soften_experience_years(text):
-    """Replace any exact '27(+) years' figure with softer 'extensive years' wording."""
-    return YEARS_FIGURE_RE.sub("extensive years", text)
-
 
 def tighten_contact_header(text):
     """Remove ALL blank lines from the resume's top contact block (name,
@@ -182,6 +173,114 @@ def normalize_blank_lines(text):
         prev_blank = False
         prev_was_header = is_header
 
+    return "\n".join(out)
+
+
+# Total-experience figures invite age bias: replace "25+ years" / "two decades".
+_TOTAL_YEARS = (r"\b(?:(?:over|more than|nearly|almost)\s+)?(?:(?:2\d|3\d)(?:\.\d+)?\s*\+?[\s-]*years?['’]?"
+                r"|(?:two|three|2|3)\+?\s+decades)")
+_TOTAL_YEARS_BEFORE_EXP_RE = re.compile(_TOTAL_YEARS + r"(?:\s+of)?(?=(?:\s+[\w&/-]+){0,4}?\s+experience)", re.IGNORECASE)
+_TOTAL_YEARS_RE = re.compile(_TOTAL_YEARS + r"(?:\s+of)?", re.IGNORECASE)
+
+
+def soften_experience_years(text):
+    """Replace total-experience figures with 'extensive (experience)' wording."""
+    text = _TOTAL_YEARS_BEFORE_EXP_RE.sub("extensive", text)
+    text = _TOTAL_YEARS_RE.sub("extensive experience", text)
+    return re.sub(r"\bextensive(\s+experience)?\s+experience\b", "extensive experience", text)
+
+
+# Wording that would reveal automated application documents (must not reach a hiring manager).
+_AUTOGEN_RE = re.compile(
+    r"scorecards?|JD[- ]match\w*|(?:generat|tailor|draft|auto-?writ)\w*[^.\n]{0,60}(?:resumes?|cover letters?|CVs?)\b"
+    r"|match\w*\s+job descriptions?", re.IGNORECASE)
+
+
+def warn_if_autogen_mentioned(text, label):
+    for m in _AUTOGEN_RE.finditer(text):
+        print(f"  ⚠️  {label} may reveal document automation — review: '{m.group(0)}'")
+
+
+# LLMs sometimes emit Markdown escapes ("\&", "\~") that would print literally.
+MD_ESCAPE_RE = re.compile(r"\\+([&~_#%$])")
+
+
+def strip_markdown_escapes(text):
+    return MD_ESCAPE_RE.sub(r"\1", text)
+
+
+# ── Resume length guard-rails (4 Dec 2026: 4 pages maximum) ───────────────────
+ROLE_BULLET_CAPS = [10, 10, 7, 7, 4, 2, 2]   # most recent company first; last two = Siemens, Alco
+RESUME_WORD_WARN = 1800
+AI_SECTION_TITLE = "AI & AUTOMATION HIGHLIGHTS"
+_ROLE_LINE_RE = re.compile(r"^[^*•\-\s].*\s—\s.*\|.*\b(?:19|20)\d{2}\b.*$")
+_BULLET_LINE_RE = re.compile(r"^\s*[*•\-]\s+")
+_SEPARATOR_RE = re.compile(r"^\s*[-_=]{8,}\s*$")
+
+
+def _section_bounds(lines, title):
+    """(start, end) line indexes of a section's body, or None if absent."""
+    start = next((i for i, l in enumerate(lines) if l.strip().strip("*# ") == title), None)
+    if start is None:
+        return None
+    end = start + 1
+    while end < len(lines):
+        t = lines[end].strip().strip("*# ")
+        if _SEPARATOR_RE.match(lines[end]) or (t.isupper() and len(t) <= 60 and "|" not in t
+                                                and not _BULLET_LINE_RE.match(lines[end])):
+            break
+        end += 1
+    return start + 1, end
+
+
+def enforce_fixed_ai_section(text, template_text):
+    """The AI section is fixed (four achievements, owned by the template file):
+    overwrite whatever the model wrote with the template's own block."""
+    tpl = template_text.splitlines()
+    tb = _section_bounds(tpl, AI_SECTION_TITLE)
+    if tb is None:
+        print(f"  ⚠️  Template has no '{AI_SECTION_TITLE}' section — AI section left as generated")
+        return text
+    block = [l for l in tpl[tb[0]:tb[1]] if l.strip()]
+    lines = text.splitlines()
+    bounds = _section_bounds(lines, AI_SECTION_TITLE)
+    if bounds is None:
+        exp = next((i for i, l in enumerate(lines) if l.strip().strip("*# ") == "PROFESSIONAL EXPERIENCE"), None)
+        if exp is None:
+            print(f"  ⚠️  Could not place the '{AI_SECTION_TITLE}' section — check the resume")
+            return text
+        lines[exp:exp] = [AI_SECTION_TITLE, *block, ""]
+    else:
+        lines[bounds[0]:bounds[1]] = [*block, ""]
+    return "\n".join(lines)
+
+
+def cap_role_bullets(text):
+    """Trim each role to its bullet budget. Bullets are impact-ordered, so the
+    tail is dropped."""
+    out, role, used, in_exp, dropped, counts = [], -1, 0, False, 0, []
+    for line in text.splitlines():
+        title = line.strip().strip("*# ")
+        if title == "PROFESSIONAL EXPERIENCE":
+            in_exp = True
+        elif in_exp and (title.startswith("EDUCATION") or title == "SOFT SKILLS"):
+            in_exp = False
+        if in_exp and _ROLE_LINE_RE.match(line.strip()):
+            role, used = role + 1, 0
+            counts.append(0)
+        elif in_exp and role >= 0 and _BULLET_LINE_RE.match(line):
+            used += 1
+            if role >= len(ROLE_BULLET_CAPS) or used > ROLE_BULLET_CAPS[role]:
+                dropped += 1
+                continue
+            counts[role] += 1
+        out.append(line)
+    if role < 0:
+        print("  ⚠️  No 'Company — Title | dates' role lines found — bullet caps not applied, check length")
+    if dropped:
+        print(f"  ✂️  Dropped {dropped} bullet(s) over the per-role budget")
+    if role >= 0 and counts != ROLE_BULLET_CAPS:
+        print(f"  ⚠️  Bullets per role {counts} differ from the budget {ROLE_BULLET_CAPS} — check the resume")
     return "\n".join(out)
 
 
@@ -917,7 +1016,7 @@ Create a JSON blueprint for this JD using the exact top-level keys below:
     }}
   ],
   "resume_tailoring_guidance": {{
-    "mandatory_sections": ["PROFESSIONAL SUMMARY", "AI & AUTOMATION HIGHLIGHTS", "CORE COMPETENCIES", "SOFT SKILLS"],
+    "mandatory_sections": ["PROFESSIONAL SUMMARY", "CORE COMPETENCIES", "AI & AUTOMATION HIGHLIGHTS", "PROFESSIONAL EXPERIENCE"],
     "summary_focus": ["..."],
     "do_not_overclaim": ["..."]
   }},
@@ -957,7 +1056,7 @@ Rules:
     blueprint.setdefault("resume_tailoring_guidance", {})
     blueprint["resume_tailoring_guidance"].setdefault(
         "mandatory_sections",
-        ["PROFESSIONAL SUMMARY", "AI & AUTOMATION HIGHLIGHTS", "CORE COMPETENCIES", "SOFT SKILLS"],
+        ["PROFESSIONAL SUMMARY", "CORE COMPETENCIES", "AI & AUTOMATION HIGHLIGHTS", "PROFESSIONAL EXPERIENCE"],
     )
 
     blueprint_path.write_text(json.dumps(blueprint, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -1151,26 +1250,26 @@ if run_resume:
     RESUME_TASK_RULES = (
         "=== ROLE & TASK RULES (moved out of the system message so it stays a shared, cacheable\n"
         "    prefix across the Scorecard/Resume/Cover Letter calls in this run — see SHARED_SYSTEM_PROMPT) ===\n"
-        "You are a professional executive resume writer specialising in senior IT leadership roles for this task. "
+        "You are a top 0.1% executive resume writer specialising in senior IT roles for this task: concise, sharp, zero repetition, no filler. "
         "Rules you MUST follow:\n"
         "1. ALL facts, figures, dates, and claims come ONLY from the candidate profile — never invent or embellish.\n"
-        "2. Mirror the reference template layout EXACTLY: same section headers, same ___ separators, same bullet style.\n"
+        "2. Mirror the reference template layout EXACTLY: same section headers in the same order, same separators, same bullet style. Add NO other sections (no relevance bridge, no separate technical skills section), even if the JD blueprint or any guidance asks for one.\n"
         "3. Tailor bullet wording to echo the JD language without distorting facts.\n"
         "4. Use semantic alignment for related skills, but NEVER claim direct hands-on experience with named systems, standards, tools, or industries unless they appear explicitly in the profile data.\n"
         "5. If the JD asks for hospitality/PMS/POS/PCI or other domain-specific items not explicitly in the profile, position John's background as transferable or adjacent experience only.\n"
-        "6. The `AI & AUTOMATION HIGHLIGHTS` section is mandatory in every resume output. Populate it ONLY from `profile.ai_projects` — never from the reference template's own AI/Automation bullets, which are a LAYOUT example only, not a content source. Select and order the `ai_projects` entries most relevant to THIS JD's themes (e.g. a trading-automation JD should favor the trading/ML projects; an EUC/VDI-heavy JD should favor the automation/dashboard projects), same JD-relevance-first principle as rule 10 below — do not just reproduce the template's fixed example list regardless of the JD.\n"
+        "6. The `AI & AUTOMATION HIGHLIGHTS` section is FIXED: copy its four bullets from the reference template verbatim. Do not add, remove, reorder or expand them. Never mention, hint at or imply that any AI tool or platform of the candidate generates, tailors, drafts, scores or matches resumes, cover letters, scorecards or job descriptions. The Ask Career AI site may only be described as a place where anyone can ask about the candidate's work experience.\n"
         "7. Make the resume balanced: show both technical depth and leadership/soft skills supported by the profile.\n"
         "8. Every achievement bullet must be written in SMART form (Specific, Measurable, Achievable, Relevant, Time-bound). Wrap EVERY distinct quantifiable figure in the bullet in double asterisks — percentages, dollar/HK$ amounts, headcounts, device/user counts, time savings, etc. — no cap on how many per bullet; bold every one that appears, but never wrap overlapping or adjacent text as a single run. The reference template shows this convention in a few of its bullets; follow that pattern for every bullet you write.\n"
         "9. Within each role, order bullets by impact — lead with the most quantified, highest-impact achievements first, descending to more routine/supporting bullets last.\n"
         "10. When choosing which achievements fill a company's fixed bullet budget, JD relevance is the primary filter — but when multiple candidate highlights are comparably relevant to the JD, prefer the ones with larger quantified impact (bigger $ savings/revenue, larger user/team/device counts, wider organizational scope) over more routine ones. Never include a highly-quantified but JD-irrelevant bullet ahead of a genuinely JD-relevant one just because its number is bigger — relevance always wins ties in the other direction too.\n"
         "11. Preserve the exact company order from the candidate profile's `professional_experience` array (most recent role first, exactly as listed) — never reorder, merge, or resequence companies relative to that array.\n"
-        "12. Do not state the exact computed years-of-experience figure (e.g. '27 years' or '27.33 years'). A rounded, approximate figure like '25+ years' is acceptable if it strengthens positioning, but default to 'extensive years'/'extensive experience' when no rounding is natural. For any SINGLE role's tenure (e.g. one company), never use a precise decimal duration (e.g. '9.5 years') — use a rounded phrase like 'nearly a decade' or a whole-number-plus figure instead.\n"
+        "12. Never state or imply a number of years or decades of total experience (no '25+ years', no 'over two decades'); write 'extensive experience'. For a single role's tenure give no duration at all — the dates already show it.\n"
         "13. Weave visible people-management evidence into the most recent 2-3 roles specifically (not just a generic soft-skills line) — team leadership, mentoring/coaching, hiring or onboarding, performance management, career development, org design — using only what the profile actually documents (e.g. leading a team of 50+, coaching teams across multiple countries, mentorship and team development).\n"
         "14. Output ONLY the resume text — no preamble, no explanation, no markdown code fences (the ** bold markers from rule 8 are the one exception — those are expected).\n"
         "15. Professional Summary company references: (a) when naming companies in a list (e.g. \"...financial institutions including X, Y, Z...\"), list them in the exact same order as `professional_experience` in the candidate profile (most recent first) — do NOT copy the reference template's fixed company order verbatim. (b) The reference template's summary includes a dedicated 'spotlight' sentence naming one company and its flagship achievement (e.g. the Morgan Stanley VP / Workspace Virtualization / 120,000 desktops line) — do NOT default to spotlighting Morgan Stanley in every resume regardless of the JD. Instead, choose the spotlight company dynamically: pick whichever role's achievements are most relevant to THIS JD's themes, breaking ties in favor of the most recent role. Rewrite that sentence using that company's own title, scope, and achievements from the profile — only reuse the template's Morgan Stanley wording if Morgan Stanley is genuinely the best fit for this specific JD.\n"
         + ("16. A RECOMMENDATIONS SUMMARY block may be supplied below (pre-computed, real counts — never invent a different number or theme). If present, weave ONE brief sentence of social proof into the Professional Summary (2nd or 3rd sentence) citing the exact total-recommendations count and choosing whichever 2-3 listed themes are most relevant to THIS JD's priorities — do not always pick the same fixed themes across different JDs, and do not name individual recommenders or quote a specific recommendation verbatim unless the block explicitly provides a quotable line.\n" if recommendations_summary else "")
         + ("17. Recruiter resume-adjustment guidance (below) may be supplied — it comes from this JD's own Match Scorecard. Apply it ONLY to wording, emphasis, section framing, and which existing facts get foregrounded. It must NEVER be used to introduce a fact, figure, project, or claim that is not already present in the candidate profile data — the guidance changes how real facts are presented, never what the facts are. Never print the guidance verbatim or add a visible \"Resume Adjustments\" heading.\n" if resume_adjustment else "")
-        + "18. CROSS-SECTION DEDUPLICATION (non-negotiable): the SAME achievement, project, or quantified figure must not appear more than once across the Professional Summary, the dynamic relevance bridge section, the AI & AUTOMATION HIGHLIGHTS section, and the Professional Experience bullets — each distinct achievement is stated in exactly ONE place. If an achievement is highlighted in the Professional Summary or the relevance bridge, do NOT also write it as a Professional Experience bullet under its company (pick a different bullet for that company/slot instead) — and vice versa. If an AI/automation achievement (e.g. an ITSM/ETL automation project, hours saved, FTE saved) is already covered in the AI & AUTOMATION HIGHLIGHTS section (per rule 6), do NOT also select a Professional Experience bullet at that company restating the same figures — choose a different, non-overlapping bullet for that company/slot instead. AI & AUTOMATION HIGHLIGHTS itself is still mandatory and always populated per rule 6; this rule only prevents the same fact reappearing a second time elsewhere. This applies even when reworded; do not just paraphrase the same fact to make it look different.\n"
+        + "18. CROSS-SECTION DEDUPLICATION (non-negotiable): the SAME achievement, project, or quantified figure must not appear more than once across the Professional Summary, Core Competencies, the AI & AUTOMATION HIGHLIGHTS section, and the Professional Experience bullets — each distinct achievement is stated in exactly ONE place. If an achievement is highlighted in the Professional Summary, do NOT also write it as a Professional Experience bullet under its company (pick a different bullet for that company/slot instead) — and vice versa. If an AI/automation achievement (e.g. an ITSM/ETL automation project, hours saved, FTE saved) is already covered in the AI & AUTOMATION HIGHLIGHTS section (per rule 6), do NOT also select a Professional Experience bullet at that company restating the same figures — choose a different, non-overlapping bullet for that company/slot instead. AI & AUTOMATION HIGHLIGHTS itself stays fixed per rule 6; this rule only prevents the same fact reappearing a second time elsewhere. This applies even when reworded; do not just paraphrase the same fact to make it look different.\n"
     )
 
     resume_adjustment_block = (
@@ -1201,51 +1300,56 @@ if run_resume:
 Write a complete tailored resume for John Hau targeting the role above.
 
 Layout rules:
-- Keep the identical header format, ________ separators, and bullet style from the reference template
-- Respect and preserve any existing soft-skills section already present in the reference template, while tailoring it to this JD using only profile facts
-- The `AI & AUTOMATION HIGHLIGHTS` section is mandatory and must never be omitted — populate it from `profile.ai_projects` selected/ordered for JD relevance, not from the template's own example bullets (see rule 6)
+- LENGTH IS A HARD LIMIT: the finished document must fit within 4 pages, aiming for about 3. Write 1,300-1,600 words in total.
+- Sections, in exactly this order and with exactly these headers: contact header, PROFESSIONAL SUMMARY, CORE COMPETENCIES & TECHNICAL EXPERTISE, AI & AUTOMATION HIGHLIGHTS, PROFESSIONAL EXPERIENCE, SOFT SKILLS, EDUCATION & TECHNICAL CERTIFICATIONS, ADDITIONAL INFORMATION. No other sections.
+- The <angle bracket> items in the template are placeholders: replace them, never print them
 - First infer the 5-8 most important themes from THIS JD (technical, leadership, business, industry, and interpersonal)
-- Replace the Professional Summary to foreground those JD-specific themes using only evidence from the profile
-- Follow rule 15 for the summary's company list order and spotlight-company selection — do not blindly copy the reference template's Morgan Stanley-centric company order or spotlight sentence
-{"- If a RECOMMENDATIONS SUMMARY block was supplied above, weave one brief social-proof sentence into the Professional Summary using its real count and whichever themes best fit this JD (see rule 16)" if recommendations_summary else ""}
-- Add a dynamic bridging section immediately before PROFESSIONAL EXPERIENCE. The section title and content must fit the JD nature
-  (for example: "HOSPITALITY RELEVANCE", "ROLE RELEVANCE", or "ENTERPRISE ARCHITECTURE RELEVANCE") and should never be hardcoded
+- PROFESSIONAL SUMMARY: two short paragraphs, no more than 110 words together, built on those themes using only profile evidence
+- Follow rule 15(a) for the summary's company list order; mention at most one spotlight achievement
+{"- If a RECOMMENDATIONS SUMMARY block was supplied above, add one short social-proof sentence to the Professional Summary using its real count (see rule 16)" if recommendations_summary else ""}
+- CORE COMPETENCIES & TECHNICAL EXPERTISE: exactly 6 bullets, each "**Theme:** skills", no more than 25 words each, covering technical and governance strengths (soft skills have their own section). List only skills, tools and products that appear in the profile data
 - BULLET COUNT RULES (non-negotiable):
-    * 1st company (most recent):  exactly 12 bullets
-    * 2nd company:                exactly 12 bullets
-    * 3rd company:                exactly 10 bullets
-    * 4th company:                exactly 10 bullets
-    * 5th company:                exactly 8 bullets
-    * Any earlier roles:          3-4 bullets combined
-- Company order must match `professional_experience` exactly, most recent first — never resequence (see rule 11)
-- Choose the bullets most relevant to the JD — reword to echo JD language without distorting facts. Among comparably JD-relevant candidates within a company, prefer larger quantified impact ($ savings/revenue, user/team/device counts, scope) over routine ones (see rule 10)
-- Within each company's bullets, lead with the most quantified/highest-impact achievements first (see rule 9)
-- Use semantic matching to connect related evidence from `john_profile.json` to the JD. Example: cybersecurity ↔ IT security / audit / risk / DR / compliance;
-  stakeholder management ↔ executive presentations / business partnering; operational excellence ↔ SLA, uptime, automation, service quality improvements
-- Do NOT convert adjacent evidence into unsupported exact claims. Example: do not say John has direct `PCI-DSS`, `Opera PMS`, or hotel `POS/CRM` experience unless the profile explicitly says so
-- Soft skills must be visible across the resume, especially in the Professional Summary, the dynamic relevance bridge,
-  and selected experience bullets: stakeholder management, executive communication, cross-functional collaboration,
-  mentoring, vendor management, team leadership, problem-solving, and change leadership — only where supported by profile facts
-- The goal is to maximise JD match through truthful semantic alignment, not keyword stuffing and not hallucination
-- If the template includes a competencies/skills section, ensure it reflects a mix of technical and soft skills
-- Keep EDUCATION & CERTIFICATIONS, LANGUAGES, and AVAILABILITY sections unchanged from profile data
-- Total length: equivalent to the reference template (~2 pages of content)
+    * 1st company (most recent):  exactly 10 bullets
+    * 2nd company:                exactly 10 bullets
+    * 3rd company:                exactly 7 bullets
+    * 4th company:                exactly 7 bullets
+    * 5th company:                exactly 4 bullets
+    * 6th company (Siemens):      exactly 2 bullets, one line each (max 18 words)
+    * 7th company (Alco):         exactly 2 bullets, one line each (max 18 words)
+- Each role starts with ONE line, exactly: Company — Role title (team size) | Mon YYYY – Mon YYYY   (use the profile's own dates; no markdown, no bold)
+- Each experience bullet: "* **Short Label:** one SMART sentence" of no more than 28 words — action, scope, measurable result. One achievement per bullet, no stacked clauses, no tool lists
+- Cut repetition: never restate a skill, figure, team size or outcome already said elsewhere (see rule 18); do not repeat the same opening verb in one role
+- Company order must match `professional_experience` exactly, most recent first (see rule 11)
+- Choose the bullets most relevant to the JD — reword to echo JD language without distorting facts. Among comparably relevant candidates, prefer larger quantified impact (see rule 10)
+- Within each company, lead with the highest-impact achievement (see rule 9)
+- Use semantic matching to connect related evidence from the profile to the JD, but do NOT convert adjacent evidence into unsupported exact claims (never claim a product, standard or system the profile does not mention, even if the JD asks for it)
+- Show people management through the achievements themselves (see rule 13)
+- SOFT SKILLS: exactly 3 bullets, each "**Group:** 3-4 skills" on one line, chosen from the profile's soft_skills for relevance to this JD
+- Never state or imply a number of years or decades of total experience (no '25+ years', no 'over two decades'); write 'extensive experience'. For a single role's tenure give no duration at all — the dates already show it.
+- Never mention, hint at or imply that any AI tool or platform of the candidate generates, tailors, drafts, scores or matches resumes, cover letters, scorecards or job descriptions. The Ask Career AI site may only be described as a place where anyone can ask about the candidate's work experience.
+- EDUCATION & TECHNICAL CERTIFICATIONS: at most 4 lines, only the most relevant items from the profile
+- ADDITIONAL INFORMATION: languages and availability from profile data
 - Every achievement bullet: SMART form, every distinct quantifiable figure **bolded** (see rule 8)
-- Weave people-management evidence into the most recent roles (see rule 13)
-- Do not state an exact years-of-experience number anywhere (see rule 12)
-- Keep spacing tight: a single blank line between sections is enough, no blank line directly under a section header before its content, and NO blank lines at all between the name/address/LinkedIn/website lines at the very top of the resume
-- No achievement/figure may repeat across the Professional Summary, relevance bridge, AI & Automation Highlights, and Professional Experience bullets — each appears once (see rule 18)
-{"- If recruiter resume-adjustment guidance was supplied above, weave it in naturally (headline framing, which bullets/section lead) — do not quote it or add a visible heading for it (see rule 15)" if resume_adjustments_text else ""}
+- Write a plain "&" — never "\\&" or any other backslash escape
+- One blank line between sections and between roles, none directly under a header, none inside the contact block
+{"- If recruiter resume-adjustment guidance was supplied above, weave it in naturally (headline framing, which bullets/section lead) — do not quote it or add a visible heading for it (see rule 17)" if resume_adjustments_text else ""}
 """
 
     resume_text = call_llm(
         SHARED_SYSTEM_PROMPT, RESUME_USER_PREFIX + RESUME_USER, max_tokens=20000, label="Resume",
         cacheable_prefix=SHARED_CONTEXT_BLOCK,
     )
+    resume_text = strip_markdown_escapes(resume_text)
+    resume_text = enforce_fixed_ai_section(resume_text, template_txt)
+    resume_text = cap_role_bullets(resume_text)
     resume_text = soften_experience_years(resume_text)
     resume_text = tighten_contact_header(resume_text)
     resume_text = normalize_blank_lines(resume_text)
-    print("  ✓  Resume complete")
+    warn_if_autogen_mentioned(resume_text, "Resume")
+    word_count = len(resume_text.split())
+    if word_count > RESUME_WORD_WARN:
+        print(f"  ⚠️  Resume is {word_count} words (> {RESUME_WORD_WARN}) — check it fits 4 pages")
+    print(f"  ✓  Resume complete ({word_count} words)")
 
 # ══════════════════════════════════════════════════════════════════════════════
 # TASK 3 — COVER LETTER (v2: bold-markup + no "27 years")
@@ -1288,6 +1392,8 @@ if run_coverletter:
         "11. Output ONLY the cover letter text — no preamble, no commentary (the ** bold markers from rules 7-8 are the one exception — those are expected).\n"
         + ("12. A RECOMMENDATIONS SUMMARY block may be supplied below (pre-computed, real counts — never invent a different number or theme). If present, it MUST form Para 2 on its own (see rule 3) — one brief sentence of social proof citing the exact total-recommendations count and choosing whichever 2-3 listed themes are most relevant to THIS JD's priorities — do not always pick the same fixed themes across different JDs, and do not name individual recommenders or quote a specific recommendation verbatim unless the block explicitly provides a quotable line.\n" if recommendations_summary else "")
         + ("13. Recruiter resume-adjustment guidance (below) may be supplied — it comes from this JD's own Match Scorecard. Apply it ONLY to tone, emphasis, and which existing achievements get foregrounded. It must NEVER be used to introduce a fact, figure, project, or claim that is not already present in the candidate profile data. Never print the guidance verbatim or add a visible heading for it.\n" if resume_adjustment else "")
+        + "16. Never mention, hint at or imply that any AI tool or platform of the candidate generates, tailors, drafts, scores or matches resumes, cover letters, scorecards or job descriptions. The Ask Career AI site may only be described as a place where anyone can ask about the candidate's work experience.\n"
+        + "17. Never state or imply a number of years or decades of total experience (no '25+ years', no 'over two decades'); write 'extensive experience'. For a single role's tenure give no duration at all — the dates already show it. This overrides rule 9.\n"
         + "14. CROSS-PARAGRAPH DEDUPLICATION (non-negotiable): the SAME quantified achievement or figure must not be restated in more than one paragraph — an achievement used in Para 3's deep-dive must NOT reappear (even reworded) in Para 4's brief per-company mentions, and vice versa. Each distinct achievement/figure appears exactly once in the whole letter.\n"
         + "15. Never restate, paraphrase, or summarize the employer's own business description, mission, or the JD's stated requirements/wants back to the reader anywhere in the letter — the hiring manager already knows their own company and their own job posting. Every sentence must be evidence about the candidate's fit, never a restatement of what the JD said it wants.\n"
     )
@@ -1356,9 +1462,11 @@ Key themes to hit (using only profile facts):
         SHARED_SYSTEM_PROMPT, COVERLETTER_USER, max_tokens=8000, label="Cover Letter",
         cacheable_prefix=SHARED_CONTEXT_BLOCK,
     )
+    coverletter_text = strip_markdown_escapes(coverletter_text)
     coverletter_text = soften_experience_years(coverletter_text)
     coverletter_text = clean_coverletter_header(coverletter_text, employer_display)
     coverletter_text = normalize_blank_lines(coverletter_text)
+    warn_if_autogen_mentioned(coverletter_text, "Cover letter")
     print("  ✓  Cover Letter complete")
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1378,9 +1486,9 @@ print("\n💾  Writing output files...")
 if run_scorecard and scorecard_text:
     # Scorecard header format is unchanged from v1 (out of scope for this pass)
     header = (
-        f"JD MATCH SCORECARD — {employer.upper()} | {role_slug.upper()}\n"
+        f"JD MATCH SCORECARD — {employer.upper()} | {role_slug.replace('_', ' ').upper()}\n"
         f"Generated : {generated_at}  |  Model: {MODEL}\n"
-        f"Source JD : {jd_path.name}\n"
+        f"Source JD : {jd_path.stem.replace('_', ' ')}\n"
         f"Profile   : src/data/john_profile.json\n"
         f"Candidate : John Hau\n"
         + "=" * 72 + "\n\n"
@@ -1392,7 +1500,7 @@ if run_scorecard and scorecard_text:
 if run_resume and resume_text:
     # v2: no "TAILORED RESUME —" prefix, no Generated/Profile lines
     resume_header = (
-        f"{employer.upper()} | {role_slug.upper()}\n"
+        f"{employer.upper()} | {role_slug.replace('_', ' ').upper()}\n"
         + "=" * 72 + "\n\n"
     )
     OUT_RESUME.write_text(resume_header + resume_text, encoding="utf-8")
@@ -1402,7 +1510,7 @@ if run_resume and resume_text:
 if run_coverletter and coverletter_text:
     # v2: title prefix kept, Generated/Profile lines removed
     cl_header = (
-        f"COVER LETTER — {employer.upper()} | {role_slug.upper()}\n"
+        f"COVER LETTER — {employer.upper()} | {role_slug.replace('_', ' ').upper()}\n"
         + "=" * 72 + "\n\n"
     )
     OUT_COVERLETTER.write_text(cl_header + coverletter_text, encoding="utf-8")

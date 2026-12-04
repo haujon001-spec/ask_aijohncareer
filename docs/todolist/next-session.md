@@ -1,7 +1,41 @@
 # Next session — written 26 October 2026 (session closed; resume with `/next-session`)
 
+> **UPDATE 4 Dec (evening) — DONE: resume changes committed locally and DEPLOYED to the VPS** (not pushed to GitHub). **Do NOT push the laptop profile to the VPS:** the VPS copy has newer edits (saved 5 Nov: +1 AIA highlight, +1 Morgan Stanley highlight, +4 technical skills). Offer the user a Pull. Ask Career entry stays as is (user). Gap correction (5 Nov) still untested and uncommitted.
+
+> **UPDATE 4 Dec (round 2) — user's follow-up changes BUILT, awaiting review, NOT committed/deployed** (see "Round 2" in the guide). Open: Ask Career chat + public repo still describe resume/cover-letter generation (user to decide); `john_profile.json` Merrill month edit not yet synced to VPS.
+
+> # UPDATE 4 Dec 2026 — shorter resume (items a-d below) BUILT + verified on the Goldman JD; NOT committed, NOT deployed
+> 3-page resume `...Senior_Windows_Engineer_04DEC2026.docx`; guide `docs/guides/RESUMELENGTH4PAGES_04DEC2026.md`. **Waiting for the user's review** -> then commit (the two scripts + docs) and deploy only on the user's go (scp both scripts AND the gitignored template `data_raw/resume/txt/JohnHauResumeTemplate_V3_20261204.md`). Gap-correction (5 Nov) checkout: user will test **at a later stage**; still uncommitted.
+
+> # NEW REQUESTS — 4 Dec 2026 (user; NOT started — clarifying questions first, soul.md §8.1)
+> **Role:** act as a top 0.1% expert resume writer.
+> **a. Shorter resume.** `scripts/jd_scorecard_resume_v2.py` produces resumes that are far too long. Target: **4 pages maximum**.
+> **b. Reference example.** Follow the streamlined resume `data_processed/GoldmanSachs/resume/docx/John_Hau_ResumeV2_Senior_Windows_Engineer.docx`, not the original `data_processed/GoldmanSachs/resume/docx/JohnHauResume2026_GoldmanSachs_Senior_Windows_Engineer_05NOV2026.docx`.
+> **c. AI & AUTOMATION HIGHLIGHTS.** Simplify to **at most 4 achievements**, without heavy technical detail. Check the user's GitHub projects and pick at most 4 to write into the resume.
+> **d. Stray `\&` in generated resumes and cover letters.** User's wording (message looks cut off): "When the resume and cover letters are generated from the `scripts/jd_scorecard_resume_v2.py` it is creating `\&` which you only be `&`". Read as: output contains `\&` where it should contain only `&` (confirm).
+>
+> **Findings (4 Dec, read-only checks):**
+> - Page count (Word): original Goldman resume **7 pages**, user's V2 example **3 pages** (about 2,630 vs 1,100 words in body paragraphs, tables not counted).
+> - Likely length driver: the bullet-count rules in `jd_scorecard_resume_v2.py` force 12+12+10+10+8 bullets plus 3-4 for earlier roles.
+> - V2 example sections: Summary, Core Competencies, Experience (role headers in tables, about 7/6/5/6/4 bullets), Education & Certifications, Additional Info. No AI highlights, relevance bridge, technical skills or soft skills sections.
+> - V2 example lists **Windows 365 (W365)**; no W365 / Windows 365 / Cloud PC match in `john_profile.json`.
+> - `\&`: the template `data_raw/resume/txt/JohnHauResume2026_MorganStanley.md` contains it (likely source). Resume txt+docx for Citi, GoldmanSachs, ICBCInternational, PinpointAsia and SFC contain it; no cover-letter hit found in `data_processed` txt/docx.
+>
+> **Decisions (user, 4 Dec):**
+> - Layout = the V2 example's layout and role tables **plus a short AI section** (max 4 bullets); 4 pages max.
+> - The Goldman V2 resume is **only a style example** of how to write within 4 pages: remove repetitive and lengthy lines, **keep SMART** achievement bullets. Facts still come from the profile.
+> - AI achievements = **fixed four** on every resume: Enterprise ITSM/ETL automation, John's Career Copilot, AI Breeds Portal, Multi-Agent LLM Orchestration. Short, little technical detail.
+> - `\&` = fix **future output only** (template + script clean-up); existing files stay as they are.
+>
+> **Proposed plan (awaiting go-ahead):** (1) back up script and template; (2) lower bullet budgets to about 7/6/5/5/4, earlier roles omitted or 1-2 lines; (3) new section order: Summary, Core Competencies, AI highlights (4), Experience with role-header tables, Education & Certifications, Additional Info; (4) strip `\&` -> `&` in resume and cover-letter output and clean the template; (5) regenerate the Goldman JD, count pages in Word (max 4), check SMART bullets, no `\&`, no unsupported claims; (6) guide under `docs/guides/`. VPS deploy only on the user's go.
+
+> # CHECKOUT PENDING (user, 5 Nov 2026): gap correction (item B) is BUILT but UNVERIFIED in the browser and UNCOMMITTED
+> User will test it later. At the start of next session: ask for the result of the checkout (restart `npm run dev:all`, Reports step -> "This gap is wrong — fix it" on the Goldman W365 gap -> review -> Approve & regenerate / Reject). If it passes: commit (files listed in `docs/guides/GAPCORRECTION_05NOV2026.md`; do not include `soul.md` or the scratch profile files), then deploy to VPS only on the user's go. If it fails: fix first. Rollback = `archive/*.20261105_V1.bak` and the profile version history.
+>
 > # TOP PRIORITY NEXT SESSION — item B (interactive gap correction with Approve/Reject), set by user 5 Nov 2026
 > A (Sync Select all toggle) is DONE, user-verified, committed `eeeaf08`. **Start next session with B:** first read the scorecard prompt, Reports step and profile update/version-history code, then present a short design (Challenge button per gap -> chat-style LLM follow-ups -> polished wording -> review -> Approve = save to john_profile.json + regenerate Scorecard/CV/Cover Letter; Reject = discard), get go-ahead, then build. Decisions are in the section below.
+>
+> **UPDATE 5 Nov (B BUILT, awaiting browser check, NOT committed):** gap correction implemented per the decisions below — guide `docs/guides/GAPCORRECTION_05NOV2026.md`. Backend verified (propose/reject/backup-outputs on a throwaway server); UI + a full Approve -> regenerate run still to be clicked through by the user (restart `npm run dev:all` first so jd-api loads the new routes). Open: the draft may only partly close a gap (e.g. W365 itself stays open without Cloud PC/Intune evidence) — by design.
 >
 > # NEW REQUESTS — 5 Nov 2026 (user; NOT started — questions asked first, soul.md §8.1)
 > **A. Sync tab: Select all / Unselect all.** The "Re-check differences" result list (one checkbox per company, e.g. Adecco, Astri, AudemarsPiguet, CHANEL, FWD...) needs a single toggle button to tick or untick every company at once (screenshots 5 Nov: 110 only on laptop · 55 only on VPS · 14 differ · 281 identical). Small UI change in the Sync card; also consider a live "N of M selected" counter and keeping the per-company conflict dropdowns ("Skip — leave both as they are") untouched by the toggle.

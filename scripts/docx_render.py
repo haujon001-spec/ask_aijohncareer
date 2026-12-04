@@ -195,6 +195,105 @@ def _render_plain_text(doc, text):
         add_docx_text_block(doc, line)
 
 
+# ── Compact resume layout (4 Dec 2026) ────────────────────────────────────────
+# Used for resumes whose roles are written as "Company — Title | Mon YYYY – Mon YYYY".
+# Older resume .txt files have no such line and keep the original layout.
+
+_ROLE_HEADER_RE = re.compile(
+    r"^(?![*•-]\s)(?P<title>\S.*\s—\s.*?)\s*\|\s*(?P<dates>[^|]*\b(?:19|20)\d{2}\b[^|]*)$"
+)
+_NAVY = (0x1A, 0x36, 0x5D)
+_BLUE = (0x2B, 0x6C, 0xB0)
+
+
+def _styled_para(doc, text, size=None, bold=False, colour=None, before=0, after=0, keep=False):
+    para = doc.add_paragraph()
+    pf = para.paragraph_format
+    pf.space_before, pf.space_after = Pt(before), Pt(after)
+    pf.keep_with_next = keep
+    add_runs_with_markup(para, text, bold=bold, size=size)
+    if colour:
+        for run in para.runs:
+            run.font.color.rgb = RGBColor(*colour)
+    return para
+
+
+def _bottom_border(para, hex_colour="2B6CB0", eighths=8):
+    borders = OxmlElement("w:pBdr")
+    bottom = OxmlElement("w:bottom")
+    for key, val in (("val", "single"), ("sz", str(eighths)), ("space", "1"), ("color", hex_colour)):
+        bottom.set(qn(f"w:{key}"), val)
+    borders.append(bottom)
+    para._p.get_or_add_pPr().insert_element_before(
+        borders, "w:shd", "w:tabs", "w:spacing", "w:ind", "w:jc", "w:rPr")
+
+
+def _role_header(doc, title, dates):
+    table = doc.add_table(rows=1, cols=2)
+    table.autofit = False
+    row = table.rows[0]
+    row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+    cells = (
+        (row.cells[0], title, 10.5, _NAVY, Inches(5.7), WD_PARAGRAPH_ALIGNMENT.LEFT),
+        (row.cells[1], dates, 9.5, _BLUE, Inches(1.6), WD_PARAGRAPH_ALIGNMENT.RIGHT),
+    )
+    for idx, (cell, text, size, colour, width, align) in enumerate(cells):
+        table.columns[idx].width = width
+        cell.width = width
+        para = cell.paragraphs[0]
+        para.alignment = align
+        para.paragraph_format.space_before = Pt(6)
+        para.paragraph_format.space_after = Pt(2)
+        para.paragraph_format.keep_with_next = True
+        add_runs_with_markup(para, text.replace("**", ""), bold=True, size=size)
+        for run in para.runs:
+            run.font.color.rgb = RGBColor(*colour)
+
+
+def _is_compact_resume(txt_path, text):
+    return txt_path.parent.parent.name == "resume" and any(
+        _ROLE_HEADER_RE.match(l.strip()) for l in text.splitlines()
+    )
+
+
+def _render_compact_resume(doc, text):
+    section = doc.sections[0]
+    section.top_margin = section.bottom_margin = Inches(0.6)
+    section.left_margin = section.right_margin = Inches(0.6)
+    doc.styles["Normal"].font.size = Pt(10)
+
+    lines = [l.strip() for l in text.splitlines() if not _is_effectively_blank(l)]
+    in_header, name_done = True, False
+    for line in lines:
+        plain = line.replace("**", "").lstrip("# ").strip()
+        role = _ROLE_HEADER_RE.match(plain)
+        is_heading = plain.isupper() and len(plain) <= 60 and not line.startswith(("* ", "• ", "- "))
+        if in_header:
+            if plain == "JOHN HAU" or (not name_done and is_heading and "|" not in plain):
+                _styled_para(doc, plain, size=22, bold=True, colour=_NAVY, after=4)
+                name_done = True
+                continue
+            if not name_done:                       # "EMPLOYER | ROLE" target line
+                _styled_para(doc, plain, size=10, bold=True, colour=_BLUE, after=2)
+                continue
+            if not is_heading:                      # contact lines
+                _styled_para(doc, plain, size=9.5)
+                continue
+            in_header = False
+            _bottom_border(doc.paragraphs[-1], "1A365D", 18)
+        if role:
+            _role_header(doc, role.group("title"), role.group("dates"))
+        elif is_heading:
+            para = _styled_para(doc, plain, size=11, bold=True, colour=_NAVY, before=10, after=4, keep=True)
+            _bottom_border(para)
+        elif line.startswith(("* ", "• ", "- ")):
+            para = doc.add_paragraph(style="List Bullet")
+            para.paragraph_format.space_after = Pt(2)
+            add_runs_with_markup(para, re.sub(r"^[•*-]\s+", "", line, count=1))
+        else:
+            _styled_para(doc, line, after=3)
+
+
 # ── Markdown path (ScoreCards) ────────────────────────────────────────────────
 
 _HR_RE = re.compile(r"^\s*([-*_=])(\s*\1){2,}\s*$")
@@ -334,7 +433,9 @@ def convert_text_file_to_docx(txt_path):
     doc = Document()
     style_docx_document(doc)
 
-    if _looks_like_markdown(txt_path, text):
+    if _is_compact_resume(txt_path, text):
+        _render_compact_resume(doc, text)
+    elif _looks_like_markdown(txt_path, text):
         render_markdown(doc, text)
     else:
         _render_plain_text(doc, text)

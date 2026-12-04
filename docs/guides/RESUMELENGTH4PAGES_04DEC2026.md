@@ -1,0 +1,42 @@
+# Shorter resumes (4 pages max) — 4 Dec 2026
+
+## What changed (`scripts/jd_scorecard_resume_v2.py`)
+- Sections, in order: contact header, Professional Summary, Core Competencies & Technical Expertise (6 bullets), AI & Automation Highlights, Professional Experience, Education & Technical Certifications, Additional Information. The relevance bridge, technical skills, soft skills and earlier-roles sections are gone.
+- Bullets per role: 7 / 6 / 5 / 5 / 4 (was 12 / 12 / 10 / 10 / 8 plus earlier roles). Extra bullets are trimmed in code. Target 900-1,200 words; the run warns above 1,500.
+- AI section is fixed at four achievements and is copied from the template, overwriting whatever the model writes. **To change those four bullets, edit the template.**
+- Backslash escapes (`\&`, `\~`) are stripped from resume and cover-letter output. Existing files were left as they are.
+- Resume header shows the role with spaces instead of underscores.
+
+## Template
+`data_raw/resume/txt/JohnHauResumeTemplate_V3_20261204.md` (placeholders plus the fixed AI bullets). The old `JohnHauResume2026_MorganStanley.md` is unchanged. `data_raw/` is gitignored, so **the template is not in git and must be copied to the VPS together with the two scripts**; the script exits if it is missing.
+
+## Word layout (`scripts/docx_render.py`)
+Resumes with role lines written as `Company — Title | Mon YYYY – Mon YYYY` get the compact layout (0.6" margins, 10 pt, navy headings, two-column role headers). Older resumes, cover letters and scorecards render as before.
+
+## Verified (Goldman Sachs JD, Sonnet)
+- Resume: 3 pages in Word, 1,140 words, no `\&`, no W365 claim, no leftover placeholders. All numbers found in `john_profile.json`; spot-checked tool names are in the profile.
+- Cover letter: regenerated, no `\&`.
+- Bullet caps, AI-section overwrite/insert and escape stripping tested offline.
+- Old 5 Nov resume, cover letter and scorecard txt produce identical document XML with the old and new renderer.
+- Not tested: a run through the portal UI, `--pdf`, other JDs, DeepSeek/Haiku, the VPS.
+
+## Rollback
+`archive/jd_scorecard_resume_v2.py.20261204_V1.bak`, `archive/docx_render.py.20261204_V1.bak`.
+
+## Not deployed
+VPS deploy and git commit wait for the user's review of the new resume.
+
+## Round 2 (4 Dec 2026, afternoon) — supersedes the section list, bullet budget and AI bullets above
+- Bullets per role: AIA 10, Bank of America 10, Edge 7, Morgan Stanley 7, Merrill Lynch 4, Siemens 2, Alco 2. All dates shown. Merrill period in `john_profile.json` is now `May 1998 – Aug 2007`.
+- New SOFT SKILLS section (3 bullets) before Education.
+- AI section (in the template): crypto trading platform, AI Breeds Portal, Ask Career AI, Hanoi 36 (live per user: QR web form, vouchers, scheduled Google Sheets sync, portal dashboard, daily email and notifications).
+- Resume and cover letter must not mention document generation/JD matching; the run warns if wording slips through. No total years of experience ("extensive experience"); enforced in prompt and in code.
+- Underscores replaced by spaces in scorecard and cover-letter titles and the scorecard "Source JD" line (file names unchanged).
+- Verified on Goldman Sachs: resume 4 pages (page 4 holds only the last few lines), 1,471 words, bullet counts exact, experience numbers all found in the profile; cover letter 1 page. Scorecard title change not exercised by a run.
+- Backups: `archive/*.20261204_V2.bak`; first-run outputs in `archive/goldman_04DEC2026_run1/`.
+
+## Deployed to VPS (4 Dec 2026) — supersedes "Not deployed" above
+- AI Breeds bullet now says 2 AI providers (template; `john_profile.json` project entry not changed).
+- Copied both scripts + template (sha256 matched), rebuilt `jd-api` only. On the VPS profile only the Merrill Lynch period was changed, because that profile has newer edits than the laptop.
+- Verified: containers healthy; `/`, `/portal`, `/api/health`, `/jd-api/api/health` = 200; a Goldman resume run inside a throwaway `jd-api` container (temp output folder, since removed) gave the new layout, exact role lines, 2 providers, no `\&`. Page count not checkable on Linux; cover letter not run on the VPS.
+- Rollback: image tag `john-career-copilot-jd-api:pre_resume4p`; files in `/root/backup_pre_resume4p_20261204/`.
