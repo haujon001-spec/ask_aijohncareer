@@ -1,5 +1,7 @@
 # Next session — written 26 October 2026 (session closed; resume with `/next-session`)
 
+> **UPDATE 4 Dec (night) — gap correction (5 Nov) COMMITTED `3a476b3` and DEPLOYED.** Supersedes the "uncommitted / checkout pending commit" notes below. Still open: user's logged-in click-through and one real Approve run.
+
 > **UPDATE 4 Dec (late) — AI Breeds "two providers" applied to laptop + VPS profiles.** User will sync the 5 Nov VPS profile edits to the laptop manually (Pull, not Push); the VPS copy already includes today's Merrill and two-provider changes. Open: which two providers (tech_stack still lists the old names).
 
 > **UPDATE 4 Dec (evening) — DONE: resume changes committed locally and DEPLOYED to the VPS** (not pushed to GitHub). **Do NOT push the laptop profile to the VPS:** the VPS copy has newer edits (saved 5 Nov: +1 AIA highlight, +1 Morgan Stanley highlight, +4 technical skills). Offer the user a Pull. Ask Career entry stays as is (user). Gap correction (5 Nov) still untested and uncommitted.

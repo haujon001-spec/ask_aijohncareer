@@ -23,3 +23,6 @@ On the **Reports** step (John's profile only, `/portal`), a new card "Is a gap n
 
 ## Verified (5 Nov 2026)
 Backend, on a throwaway no-auth server with a real Haiku call using the Goldman Sachs JD and the W365 gap: draft returned with exact identity match and verbatim grounding; Reject deleted the pending file; output backup copied 6 files; profile unchanged. Browser click-through and a full Approve + regenerate run: see next-session.md.
+
+## Committed + deployed to the VPS (4 Dec 2026)
+Commit `3a476b3`. Six files copied (sha256 verified), `jd-api` and `app` rebuilt. Live: containers healthy, new routes return 401 without login, the page bundle contains the new button text, no errors in logs. Deployed at the user's request **before** the logged-in click-through and a full approve-and-regenerate run. Rollback: image tags `john-career-copilot-{app,jd-api}:pre_gapfix`, files in `/root/backup_pre_gapfix_20261204/`; profile changes are restorable from the Profile tab.
