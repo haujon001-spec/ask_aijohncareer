@@ -1,6 +1,6 @@
 {
-  "timestamp": "2026-08-05T14:52:45.693168",
-  "sourceFile": "C:\\Users\\haujo\\projects\\DEV\\ask_aijohncareer\\src\\data\\john_profile.json",
+  "timestamp": "2026-12-04T13:47:10.800Z",
+  "sourceFile": "/app/src/data/john_profile.json",
   "profile": {
     "metadata": {
       "name": "John Hau",
@@ -1015,7 +1015,8 @@
           "Escalated issues to Group IT with recommendations on the planning of new IT security measures and BAU resolution plans, and aligned Group IT's Windows 11 updates with local business units.",
           "Championed Phase 1 deployment of a self-service IT catalogue for software and hardware ordering in collaboration with Group IT.",
           "Spearheaded enterprise AI adoption by successfully deploying Microsoft Copilot to senior technical managers, and partnered with Microsoft to scope and plan Phase 2 of the rollout.",
-          "Transitioned EUS software/hardware procurement from an annual upfront cost model to a pay-as-you-go model, partnering with Finance and SMT."
+          "Transitioned EUS software/hardware procurement from an annual upfront cost model to a pay-as-you-go model, partnering with Finance and SMT.",
+          "Led the EUS team to successfully migrate 2,400 Hong Kong users to OneDrive"
         ],
         "jd_keywords": [
           "project delivery and governance",
@@ -1159,7 +1160,8 @@
           "Successfully migrated Citrix XenApp and Softgrid infrastructure to a **new datacenter**",
           "Initiated and led deployment of the first-generation ESX 3.5 farms and Citrix XenDesktop 3 and 4 farms across Asia, standing up vCenter infrastructure and training Winops team members to build out the remaining farm infrastructure.",
           "Trained the Asia Floor Support team to support Virtual Desktops and collaborated with service managers to develop a new support model",
-          "Led POC and pilot testing initiatives for Virtual Desktops across **FX IT remote trading workstations**, China Application Developers, and branch offices in India, Singapore, Taiwan, and Australia"
+          "Led POC and pilot testing initiatives for Virtual Desktops across **FX IT remote trading workstations**, China Application Developers, and branch offices in India, Singapore, Taiwan, and Australia",
+          "Optimised XenApp/XenDesktop Citrix policies and Windows GPOs to improve end-user experience and enforce security under the DLP programme"
         ],
         "jd_keywords": [
           "cross-functional coordination",
@@ -1335,7 +1337,8 @@
       "Emerging Tech: Generative AI, LLMOps, Linux LLM Inference, GPU-Accelerated ML, Docker containerization",
       "Thin Client: IGEL thin client infrastructure and setup",
       "Web Services: IIS 5.X, WebLogic, Cold Fusion, SiteMinder, Proxy servers",
-      "AI / Quant Trading: Hidden Markov/Hidden Semi-Markov regime detection, LightGBM ML signal models, custom Python backtesting engine, Binance/Bitunix live API execution, risk engine (position sizing, stop-loss, trailing stops), multi-agent LLM orchestration (Claude, DeepSeek), Tavily real-time search API + Anthropic SDK tool-calling, systemd/VPS production deployment, Telegram bot alerting"
+      "AI / Quant Trading: Hidden Markov/Hidden Semi-Markov regime detection, LightGBM ML signal models, custom Python backtesting engine, Binance/Bitunix live API execution, risk engine (position sizing, stop-loss, trailing stops), multi-agent LLM orchestration (Claude, DeepSeek), Tavily real-time search API + Anthropic SDK tool-calling, systemd/VPS production deployment, Telegram bot alerting",
+      "Microsoft 365 & Collaboration: M365 support, Office suite, OneDrive, Copilot"
     ],
     "languages_spoken": [
       "English (Fluent)",

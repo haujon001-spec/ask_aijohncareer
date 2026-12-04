@@ -1,5 +1,10 @@
 # Next session — written 26 October 2026 (session closed; resume with `/next-session`)
 
+> **UPDATE 4 Dec (profile sync) DONE:** VPS profile pulled to laptop, 6 VPS-only items reworded (AIA OneDrive, MS Citrix/GPO, one Microsoft 365 skills line), pushed back; both sides hash-identical; live chat answered the OneDrive fact. Task 1 below is done. Local commits + `soul.md` pushed to GitHub (`bba70b6`).
+> **Answers (user):** project engineers (Win11 ~10, office move ~10) are separate from operational teams; the 12 deskside engineers include the 2 team leads; "mentoring people over the years" confirmed; 300+ applications is the combined total across the 3 yearly DR drills, all passed (100%).
+> **Preferences:** ask questions in multiple-choice form, always. Do not name LLM providers in resumes (the "which two providers" item is dropped).
+
+
 > # TOP PRIORITY TOMORROW — fix seniority and job-title misassessment (user, 4 Dec 2026). RECORD ONLY today; nothing below is started.
 > Record this meticulously: it must drive all future scorecards, resumes and cover letters.
 >
