@@ -49,7 +49,7 @@ This project inherits the universal soul.md structure. Pre-existing directories 
 - `/secrets/` MUST be Git-ignored.
 - All generated dated files MUST include a date suffix: `YYYYMMDD`.
 - No additional top-level folders without updating this soul.md.
-- **No `.md` files in the project root** — all documentation lives under `docs/` in category subfolders. `soul.md` is the sole exception.
+- **No `.md` files in the project root** — all documentation lives under `docs/` in category subfolders. `soul.md` and `CLAUDE.md` are the only exceptions (`CLAUDE.md` is the AI-assistant entry point and must point to this file).
 
 ---
 
@@ -202,7 +202,7 @@ Inherited from Memory Management project conventions:
 - All `.md` documentation lives under `docs/` in category subfolders (`setup/`, `guides/`, `status/`, `architecture/`, `api/`, `project/`).
 - All docs follow `DOCUMENTNAME_DDMMMYYYY.md` naming, e.g. `STARTUPSETUPGUIDE_10MAR2026.md`.
 - Old/superseded docs go to `docs/archive/` — never deleted outright.
-- **No `.md` files in project root** — `soul.md` is the only exception.
+- **No `.md` files in project root** — `soul.md` and `CLAUDE.md` are the only exceptions.
 - Every significant change must be logged in `docs/status/` as a dated entry.
 
 ---
@@ -321,3 +321,4 @@ Changes to this soul.md must be versioned with a date comment and committed.
 | 2026-03-18 | **Trading Specialization:** Created TRADINGSOUL_18MAR2026.md with trading-specific rules that extend and specialize universal requirements |
 | 2026-06-04 | **§8.1 Workflow Sync:** Intake now requires reviewing latest todo + status docs, and active sessions must update both `TODOLIST_<DATE>.md` and `STATUS_<DATE>.md` together. |
 | 2026-06-28 | **§8.1 Golden Rule:** Never override a working/golden trading strategy in place — create a new dated version and back up the original first. **§16 added:** Model & sub-agent delegation — high-capability model for strategic/high-stakes work, cheaper sub-agents for simple bounded tasks. |
+| 2026-09-16 | **§1/§10 CLAUDE.md exception:** `CLAUDE.md` is allowed in the project root as the AI-assistant entry point; it must instruct assistants to follow soul.md strictly. Added while building the Jefferies interview playbook (Jefferies_Round2/). |
