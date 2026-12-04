@@ -1,6 +1,6 @@
 # Seniority and global-scope profile changes — DRAFT for approval (4 Dec 2026)
 
-**Status:** approved and saved to the laptop profile on 4 Dec (backup `src/data/john_profile.json.20261204_V10.bak`). Not on the VPS, not committed.
+**Status:** approved and saved to the laptop profile on 4 Dec (backup `src/data/john_profile.json.20261204_V10.bak`). Committed (`4d5f00a`), pushed and deployed to the VPS the same day (profile hash-verified, jd-api rebuilt, rollback tag `jd-api:pre_seniority`). Language lists then set to French Professional, Cantonese Conversational.
 
 **Rules added** to `scripts/jd_scorecard_resume_v2.py` (backup `archive/jd_scorecard_resume_v2.py.20261204_V9.bak`): `global_scope` is now sent to the model; a shared "career seniority and scope" block covers scorecard, plan, resume and cover letter; summary rule 15(b) opens with AIA.
 
