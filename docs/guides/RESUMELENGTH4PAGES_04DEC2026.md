@@ -40,3 +40,6 @@ VPS deploy and git commit wait for the user's review of the new resume.
 - Copied both scripts + template (sha256 matched), rebuilt `jd-api` only. On the VPS profile only the Merrill Lynch period was changed, because that profile has newer edits than the laptop.
 - Verified: containers healthy; `/`, `/portal`, `/api/health`, `/jd-api/api/health` = 200; a Goldman resume run inside a throwaway `jd-api` container (temp output folder, since removed) gave the new layout, exact role lines, 2 providers, no `\&`. Page count not checkable on Linux; cover letter not run on the VPS.
 - Rollback: image tag `john-career-copilot-jd-api:pre_resume4p`; files in `/root/backup_pre_resume4p_20261204/`.
+
+## Two providers everywhere (4 Dec 2026) — supersedes the "profile entry not changed" note
+AI Breeds wording in `john_profile.json` (laptop and VPS, targeted edit) now says two-provider fallback, and the named five-provider chain was removed. `tech_stack` provider names left as they were. Backups: `archive/john_profile.json.20261204_V4.bak`; VPS `/root/backup_pre_two_providers_20261204/`.

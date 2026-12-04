@@ -1,5 +1,7 @@
 # Next session — written 26 October 2026 (session closed; resume with `/next-session`)
 
+> **UPDATE 4 Dec (late) — AI Breeds "two providers" applied to laptop + VPS profiles.** User will sync the 5 Nov VPS profile edits to the laptop manually (Pull, not Push); the VPS copy already includes today's Merrill and two-provider changes. Open: which two providers (tech_stack still lists the old names).
+
 > **UPDATE 4 Dec (evening) — DONE: resume changes committed locally and DEPLOYED to the VPS** (not pushed to GitHub). **Do NOT push the laptop profile to the VPS:** the VPS copy has newer edits (saved 5 Nov: +1 AIA highlight, +1 Morgan Stanley highlight, +4 technical skills). Offer the user a Pull. Ask Career entry stays as is (user). Gap correction (5 Nov) still untested and uncommitted.
 
 > **UPDATE 4 Dec (round 2) — user's follow-up changes BUILT, awaiting review, NOT committed/deployed** (see "Round 2" in the guide). Open: Ask Career chat + public repo still describe resume/cover-letter generation (user to decide); `john_profile.json` Merrill month edit not yet synced to VPS.
