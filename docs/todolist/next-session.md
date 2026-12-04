@@ -1,6 +1,56 @@
 # Next session — written 26 October 2026 (session closed; resume with `/next-session`)
 
-> # START HERE — next session (written end of 4 Dec 2026; supersedes all older notes below)
+> # TOP PRIORITY TOMORROW — fix seniority and job-title misassessment (user, 4 Dec 2026). RECORD ONLY today; nothing below is started.
+> Record this meticulously: it must drive all future scorecards, resumes and cover letters.
+>
+> ## User's account (facts as stated; typos tidied, meaning unchanged)
+> **AIA, Associate Director — the BIGGEST role** (3 teams, 50+ people; continuous career progression). The scorecard wrongly treats Morgan Stanley VP as the biggest.
+> 1. **EUS:** 2 helpdesk teams (1 internal, 6 people; 1 external serving agencies, 9-12 staff); deskside 12 engineers with 2 team leads reporting directly to John; 1 service delivery manager managing the deskside engineers.
+> 2. **Production Control (Autosys):** 2 directs in HK reporting to John; 1 team lead in China reporting to John who managed 3 staff in China; serving over 200k Autosys jobs monthly.
+> 3. **DR:** 2 directs in HK reporting directly to John; a project manager in China reporting to John. **3 major ITDR drills each year**; John was the main person leading the whole ITDR (pre, actual and recovery exercises) with 300+ IT staff participating; 100% pass rate validating 300+ applications for the HK business.
+> 4. **Also counting (headcount):** 1 more project manager; about 10 engineers on the Windows 11 migration (John was project owner and main technical lead); about 10 engineers on the office-move project.
+>
+> **Bank of America (contractor):** managed 2 teams: security/patching (6 full-time employees in India + 1 contractor in HK) and a virtual SME EUS team of 15 across Asia.
+> - Trusted senior IT leader: direct conversations with senior managers, SVPs in Singapore and the US, some 3 levels above; gave presentations and data analysis, raised risk issues, recommended new technologies. Recognised for solving complex problems others could not, then training staff.
+> - Volunteered to fix the Asia Outlook hang: deep technical fixes, senior-management updates, vendor management, tactical and strategic fixes, handled conflict at any level, drove successful teamwork.
+>
+> **Edge Technology Group:** managed 2 systems and network teams; senior technical advisor for complex issues; engineered IT solutions. User's note: an expanded role compared with Morgan Stanley VP (broader exposure).
+> - 3-tier backup solution for VVIP clients.
+> - Spearheaded the PoC moving on-prem SaaS and PaaS to cloud (Azure and AWS).
+> - Improved 24x7 support: there was none before; established full 3-zone support.
+> - Raised, alone and fearlessly, backup-failure risk, missing forensic data on clients' network devices and EOL product risk; won VVIP approval, e.g. Windows Server 2012 to 2016/2019: planned with internal teams and clients, upgraded all apps/systems on time.
+>
+> **Global / people (all roles):** worked across multiple regions with colleagues, directs, managers, vendors, clients and business, from IT systems engineers up to MD level, with a strong positive reputation over the years; global, regional and local experience working with and (read as) mentoring people. Scorecards saying "insufficient experience to manage global teams" are WRONG. Understand why 16 people from different countries and regions recommended John and make the scorecard reflect it.
+>
+> ## Decisions (user, 4 Dec)
+> - **Headline:** neutral senior title ("Senior IT Infrastructure Leader", no job title). Summary opens with AIA and shows progression.
+> - **AIA headcount:** "Led 3 operational teams plus the Windows 11 and office-relocation project teams, 50+ people in total." (Applies if project engineers are not double-counted.)
+> - **Global scope:** state global, regional and local experience, each tied to its role, backed by recommendations; scorecard must not mark global leadership as missing. Do not describe every role as global.
+> - **Strong claims:** print as facts and evidence (e.g. "presented risk and technology recommendations directly to SVPs in Singapore and the US, up to 3 levels above"); keep John's own wording in the profile as context only.
+> - **Profile base:** assistant is authorised to copy the VPS profile to the laptop first (back up the laptop copy), edit that, and later send it back to the VPS.
+>
+> ## Diagnosis (read-only checks, 4 Dec)
+> - `metadata.title` = "Senior Technology Leader, VP Workspace Virtualization Engineering" and `summary` leads with "Former VP ... Morgan Stanley"; `metadata.resume_source` is the Morgan Stanley resume. Likely anchors the model on Morgan Stanley.
+> - AIA entry only says "50+ staff"; the team structure above is not recorded. AIA 29 highlights vs Morgan Stanley 50.
+> - Edge "facilitated local teams to align with global 24x7 support model" understates building 3-zone support. Azure/AWS PoC: check whether recorded anywhere.
+> - 16 recommendations: HK, Shanghai, Tokyo, Australia, London, Europe, Budapest, Canada; includes direct reports, client and vendor. All dated 2019, so they evidence the Morgan Stanley period; do not present them as covering AIA/BoA/Edge.
+> - The scorecard prompt has no guidance on seniority, progression or global scope; it also received a truncated profile before today's fix.
+>
+> ## Tasks (in order)
+> 1. Pull VPS profile to laptop (backup first). Read the AIA, BoA, Edge entries.
+> 2. Update `john_profile.json`: neutral headline; summary opening with AIA and progression; AIA structured team breakdown + DR drill facts (replace/merge "3 DR drills in 2024" with 3 per year); BoA, Edge facts above; a global/regional/local scope section tied to roles; recommendation geography summary computed from the data. Diff against existing entries first (avoid duplicates); show the user the diff for approval before saving.
+> 3. Check other places that read the headline/summary (chat backend, resume summary rules, cover letter, `years_experience` untouched).
+> 4. Scorecard: add rules — AIA AD is the most senior role; assess progression; treat evidenced global/regional/local leadership as met; cite recommendation breadth honestly. Same guidance for relevance plan, resume and cover letter. Keep the no-year-count and no-gap-talk rules.
+> 5. Test: regenerate one scorecard + resume + cover letter (Goldman or a leadership JD); check seniority, global scoring and facts; compare with the previous scorecard.
+> 6. Commit; deploy to VPS (including the profile) only on the user's go.
+>
+> ## Confirm tomorrow before editing
+> - Are the 10 + 10 project engineers separate from the operational teams (no double counting)? Listed operational teams add to about 37-42.
+> - Do the 12 deskside engineers include the 2 team leads?
+> - "making people of the years" was read as "mentoring people over the years" — correct?
+> - Does the 100% pass rate / 300+ applications apply to every drill?
+
+> # Also open from 4 Dec (after the top priority above; supersedes all older notes below)
 > **Done and live on the VPS (committed locally, NOT pushed):** 4-page resume; bullets 10/10/8/8/4/2/2; JD-driven selection of achievements, soft skills and AI highlights (`scripts/resume_relevance.py`); JD-led one-page cover letter; fixed profile/blueprint truncation; gap correction (5 Nov). Guide: `docs/guides/RESUMELENGTH4PAGES_04DEC2026.md`.
 >
 > ## For the user to do / report back
