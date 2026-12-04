@@ -74,6 +74,7 @@ different day will not collide or overwrite the v1 output.
 Source: src/data/john_profile.json  (single source of truth — no hallucination)
 """
 
+import hashlib
 import json
 import os
 import re
@@ -87,6 +88,8 @@ from datetime import datetime
 # docx rendering (markdown-aware scorecards, marker-safe resumes/cover letters)
 # lives in scripts/docx_render.py since 27 Oct 2026 — scripts/ is on sys.path[0].
 from docx_render import DOCX_AVAILABLE, add_runs_with_markup, convert_text_file_to_docx
+from resume_relevance import (SOFT_TITLE, ai_base_bullets, build_plan_prompt, check_experience_figures,
+                              highlight_catalog, plan_block, report_text, soft_lines, validate_plan)
 
 # ── Project root (one level up from scripts/) ─────────────────────────────────
 ROOT = Path(__file__).resolve().parent.parent
@@ -192,13 +195,29 @@ def soften_experience_years(text):
 
 # Wording that would reveal automated application documents (must not reach a hiring manager).
 _AUTOGEN_RE = re.compile(
-    r"scorecards?|JD[- ]match\w*|(?:generat|tailor|draft|auto-?writ)\w*[^.\n]{0,60}(?:resumes?|cover letters?|CVs?)\b"
+    r"(?:JD|match)[- ]?scorecards?|JD[- ]match\w*|(?:generat|tailor|draft|auto-?writ)\w*[^.\n]{0,60}(?:resumes?|cover letters?|CVs?)\b"
     r"|match\w*\s+job descriptions?", re.IGNORECASE)
 
 
 def warn_if_autogen_mentioned(text, label):
     for m in _AUTOGEN_RE.finditer(text):
         print(f"  ⚠️  {label} may reveal document automation — review: '{m.group(0)}'")
+
+
+# A resume or cover letter must never volunteer a weakness.
+_GAP_TALK_RE = re.compile(
+    r"\bgaps?\b|\bI have not\b|\bI have never\b|\bI lack\b|\bnot earlier\b|\bis recent\b|\badjacent\b"
+    r"|\bnot (?:yet|direct|project ownership)\b|\blearn\b[^.\n]{0,40}\bquickly\b", re.IGNORECASE)
+COVER_BODY_MAX_WORDS = 370
+
+
+def document_problems(text):
+    return sorted({m.group(0) for m in _GAP_TALK_RE.finditer(text)})
+
+
+def cover_body_words(text):
+    at = text.find("Dear ")
+    return len(text[at if at >= 0 else 0:].split())
 
 
 # LLMs sometimes emit Markdown escapes ("\&", "\~") that would print literally.
@@ -210,7 +229,7 @@ def strip_markdown_escapes(text):
 
 
 # ── Resume length guard-rails (4 Dec 2026: 4 pages maximum) ───────────────────
-ROLE_BULLET_CAPS = [10, 10, 7, 7, 4, 2, 2]   # most recent company first; last two = Siemens, Alco
+ROLE_BULLET_CAPS = [10, 10, 8, 8, 4, 2, 2]   # most recent company first; last two = Siemens, Alco
 RESUME_WORD_WARN = 1800
 AI_SECTION_TITLE = "AI & AUTOMATION HIGHLIGHTS"
 _ROLE_LINE_RE = re.compile(r"^[^*•\-\s].*\s—\s.*\|.*\b(?:19|20)\d{2}\b.*$")
@@ -233,23 +252,17 @@ def _section_bounds(lines, title):
     return start + 1, end
 
 
-def enforce_fixed_ai_section(text, template_text):
-    """The AI section is fixed (four achievements, owned by the template file):
-    overwrite whatever the model wrote with the template's own block."""
-    tpl = template_text.splitlines()
-    tb = _section_bounds(tpl, AI_SECTION_TITLE)
-    if tb is None:
-        print(f"  ⚠️  Template has no '{AI_SECTION_TITLE}' section — AI section left as generated")
-        return text
-    block = [l for l in tpl[tb[0]:tb[1]] if l.strip()]
+def enforce_section(text, title, block, before_title):
+    """Overwrite a section's body with `block` (verified lines), inserting the
+    section before `before_title` if the model left it out."""
     lines = text.splitlines()
-    bounds = _section_bounds(lines, AI_SECTION_TITLE)
+    bounds = _section_bounds(lines, title)
     if bounds is None:
-        exp = next((i for i, l in enumerate(lines) if l.strip().strip("*# ") == "PROFESSIONAL EXPERIENCE"), None)
-        if exp is None:
-            print(f"  ⚠️  Could not place the '{AI_SECTION_TITLE}' section — check the resume")
+        at = next((i for i, l in enumerate(lines) if l.strip().strip("*# ") == before_title), None)
+        if at is None:
+            print(f"  ⚠️  Could not place the '{title}' section — check the resume")
             return text
-        lines[exp:exp] = [AI_SECTION_TITLE, *block, ""]
+        lines[at:at] = [title, *block, ""]
     else:
         lines[bounds[0]:bounds[1]] = [*block, ""]
     return "\n".join(lines)
@@ -739,8 +752,10 @@ template_txt = TEMPLATE_PATH.read_text(encoding="utf-8")
 profile = profile_raw.get("profile", profile_raw)
 
 # Build the full profile context — all 13 profile.* sections.
-# Cap is generous (model context window is 1M tokens) — it exists only to guard
-# against a runaway/corrupt profile file, not to trim real content.
+# The cap only guards against a runaway/corrupt file; hitting it is an error,
+# never a silent trim (a 100,000 cap used to cut off soft skills and languages).
+PROFILE_CONTEXT_LIMIT = 600000
+BLUEPRINT_CONTEXT_LIMIT = 60000
 def build_profile_context(profile):
     sections = {}
     for key in ["metadata", "summary", "professional_experience", "major_achievements",
@@ -750,13 +765,16 @@ def build_profile_context(profile):
                 "key_topics_for_qa"]:
         if key in profile:
             sections[key] = profile[key]
-    return json.dumps(sections, indent=2, ensure_ascii=False)[:100000]
+    text = json.dumps(sections, indent=2, ensure_ascii=False)
+    if len(text) > PROFILE_CONTEXT_LIMIT:
+        sys.exit(f"ERROR: profile context is {len(text)} characters, over the {PROFILE_CONTEXT_LIMIT} limit")
+    return text
 
 profile_context = build_profile_context(profile)
 
 def build_blueprint_context(blueprint):
     return (
-        json.dumps(blueprint, indent=2, ensure_ascii=False)[:6000]
+        json.dumps(blueprint, indent=2, ensure_ascii=False)[:BLUEPRINT_CONTEXT_LIMIT]
         if blueprint
         else "No JD JSON blueprint found. Infer the priority criteria, must-have skills, soft skills, and weighting dynamically from the raw JD text."
     )
@@ -1240,8 +1258,47 @@ Produce a comprehensive JD Match Scorecard with ALL of these sections:
         if not resume_adjustments_text:
             print("  ⚠️  --ResumeAdjustment: could not find a '6a) Resume Adjustments' section in this scorecard")
 
+# ── JD relevance plan (4 Dec 2026) ───────────────────────────────────────────
+# One extra call picks the evidence for THIS JD by ID; resume and cover letter
+# are then written from picks that were checked against the profile.
+relevance_plan = None
+plan_warnings = []
+if run_resume or run_coverletter:
+    print("🎯  Planning JD relevance...")
+    _ai_base = ai_base_bullets(template_txt)
+    _catalog = highlight_catalog(profile, ROLE_BULLET_CAPS)
+    _plan_prompt = build_plan_prompt(profile, _catalog, ROLE_BULLET_CAPS, _ai_base)
+    _plan_key = hashlib.sha256((MODEL + SHARED_CONTEXT_BLOCK + _plan_prompt).encode("utf-8")).hexdigest()
+    _plan_file = OUT_BASE / "RelevanceReport" / f"PLAN_{employer}{_role_tag}.json"
+    _cached = None
+    if _plan_file.exists() and not refresh_blueprint:
+        try:
+            _stored = json.loads(_plan_file.read_text(encoding="utf-8"))
+            _cached = _stored["raw"] if _stored.get("key") == _plan_key else None
+        except Exception:
+            _cached = None
+    if _cached:
+        print("  ↳ Reusing the saved plan (JD, profile, template and model unchanged)")
+    _raw = _cached or call_llm(
+        SHARED_SYSTEM_PROMPT, _plan_prompt,
+        max_tokens=12000, label="Relevance Plan", response_format={"type": "json_object"},
+        cacheable_prefix=SHARED_CONTEXT_BLOCK,
+    )
+    try:
+        _parsed = extract_json_object(_raw)
+    except Exception as exc:
+        print(f"  ↳ Repairing malformed relevance plan JSON ({exc})")
+        _parsed = repair_json_with_llm(_raw, label="Relevance Plan Repair")
+    _plan_file.parent.mkdir(parents=True, exist_ok=True)
+    _plan_file.write_text(json.dumps({"key": _plan_key, "raw": _raw}, ensure_ascii=False), encoding="utf-8")
+    relevance_plan, plan_warnings = validate_plan(_parsed, profile, _catalog, ROLE_BULLET_CAPS, _ai_base, _AUTOGEN_RE)
+    for _w in plan_warnings:
+        print(f"  ⚠️  {_w}")
+    print(f"  ✓  Plan: {len(relevance_plan['requirements'])} requirements, "
+          f"{len(relevance_plan['uncovered'])} without evidence")
+
 # ══════════════════════════════════════════════════════════════════════════════
-# TASK 2 — TAILORED RESUME (v2: SMART + bold-markup + no "27 years")
+# TASK 2 — TAILORED RESUME (v2: SMART + bold-markup)
 # ══════════════════════════════════════════════════════════════════════════════
 resume_text = ""
 if run_resume:
@@ -1257,7 +1314,7 @@ if run_resume:
         "3. Tailor bullet wording to echo the JD language without distorting facts.\n"
         "4. Use semantic alignment for related skills, but NEVER claim direct hands-on experience with named systems, standards, tools, or industries unless they appear explicitly in the profile data.\n"
         "5. If the JD asks for hospitality/PMS/POS/PCI or other domain-specific items not explicitly in the profile, position John's background as transferable or adjacent experience only.\n"
-        "6. The `AI & AUTOMATION HIGHLIGHTS` section is FIXED: copy its four bullets from the reference template verbatim. Do not add, remove, reorder or expand them. Never mention, hint at or imply that any AI tool or platform of the candidate generates, tailors, drafts, scores or matches resumes, cover letters, scorecards or job descriptions. The Ask Career AI site may only be described as a place where anyone can ask about the candidate's work experience.\n"
+        "6. The `AI & AUTOMATION HIGHLIGHTS` section is FIXED: use the four bullets given under AI HIGHLIGHTS TO USE, verbatim and in that order. Never mention, hint at or imply that any AI tool or platform of the candidate generates, tailors, drafts, scores or matches resumes, cover letters, scorecards or job descriptions. The Ask Career AI site may only be described as a place where anyone can ask about the candidate's work experience.\n"
         "7. Make the resume balanced: show both technical depth and leadership/soft skills supported by the profile.\n"
         "8. Every achievement bullet must be written in SMART form (Specific, Measurable, Achievable, Relevant, Time-bound). Wrap EVERY distinct quantifiable figure in the bullet in double asterisks — percentages, dollar/HK$ amounts, headcounts, device/user counts, time savings, etc. — no cap on how many per bullet; bold every one that appears, but never wrap overlapping or adjacent text as a single run. The reference template shows this convention in a few of its bullets; follow that pattern for every bullet you write.\n"
         "9. Within each role, order bullets by impact — lead with the most quantified, highest-impact achievements first, descending to more routine/supporting bullets last.\n"
@@ -1295,7 +1352,16 @@ if run_resume:
 {template_txt}
 """
 
+    plan_ai_block = "\n".join(relevance_plan["ai"])
+    plan_soft_block = "\n".join(soft_lines(relevance_plan))
     RESUME_USER = f"""{resume_adjustment_block}
+{plan_block(relevance_plan, profile)}
+=== AI HIGHLIGHTS TO USE ===
+{plan_ai_block}
+
+=== SOFT SKILLS TO USE ===
+{plan_soft_block}
+
 === INSTRUCTIONS ===
 Write a complete tailored resume for John Hau targeting the role above.
 
@@ -1307,12 +1373,12 @@ Layout rules:
 - PROFESSIONAL SUMMARY: two short paragraphs, no more than 110 words together, built on those themes using only profile evidence
 - Follow rule 15(a) for the summary's company list order; mention at most one spotlight achievement
 {"- If a RECOMMENDATIONS SUMMARY block was supplied above, add one short social-proof sentence to the Professional Summary using its real count (see rule 16)" if recommendations_summary else ""}
-- CORE COMPETENCIES & TECHNICAL EXPERTISE: exactly 6 bullets, each "**Theme:** skills", no more than 25 words each, covering technical and governance strengths (soft skills have their own section). List only skills, tools and products that appear in the profile data
+- CORE COMPETENCIES & TECHNICAL EXPERTISE: exactly 6 bullets, one per heading in the relevance plan, each "**Theme:** skills", no more than 25 words each, covering technical and governance strengths (soft skills have their own section). List only skills, tools and products that appear in the profile data
 - BULLET COUNT RULES (non-negotiable):
     * 1st company (most recent):  exactly 10 bullets
     * 2nd company:                exactly 10 bullets
-    * 3rd company:                exactly 7 bullets
-    * 4th company:                exactly 7 bullets
+    * 3rd company:                exactly 8 bullets
+    * 4th company:                exactly 8 bullets
     * 5th company:                exactly 4 bullets
     * 6th company (Siemens):      exactly 2 bullets, one line each (max 18 words)
     * 7th company (Alco):         exactly 2 bullets, one line each (max 18 words)
@@ -1320,16 +1386,16 @@ Layout rules:
 - Each experience bullet: "* **Short Label:** one SMART sentence" of no more than 28 words — action, scope, measurable result. One achievement per bullet, no stacked clauses, no tool lists
 - Cut repetition: never restate a skill, figure, team size or outcome already said elsewhere (see rule 18); do not repeat the same opening verb in one role
 - Company order must match `professional_experience` exactly, most recent first (see rule 11)
-- Choose the bullets most relevant to the JD — reword to echo JD language without distorting facts. Among comparably relevant candidates, prefer larger quantified impact (see rule 10)
-- Within each company, lead with the highest-impact achievement (see rule 9)
+- Write exactly one bullet per achievement selected in the relevance plan, in the plan's order (this replaces rules 9 and 10). Use only the facts and figures of that achievement; echo the JD's language where it honestly fits. The Short Label should name the JD need it answers
 - Use semantic matching to connect related evidence from the profile to the JD, but do NOT convert adjacent evidence into unsupported exact claims (never claim a product, standard or system the profile does not mention, even if the JD asks for it)
 - Show people management through the achievements themselves (see rule 13)
-- SOFT SKILLS: exactly 3 bullets, each "**Group:** 3-4 skills" on one line, chosen from the profile's soft_skills for relevance to this JD
+- SOFT SKILLS: copy the lines given under SOFT SKILLS TO USE
 - Never state or imply a number of years or decades of total experience (no '25+ years', no 'over two decades'); write 'extensive experience'. For a single role's tenure give no duration at all — the dates already show it.
 - Never mention, hint at or imply that any AI tool or platform of the candidate generates, tailors, drafts, scores or matches resumes, cover letters, scorecards or job descriptions. The Ask Career AI site may only be described as a place where anyone can ask about the candidate's work experience.
 - EDUCATION & TECHNICAL CERTIFICATIONS: at most 4 lines, only the most relevant items from the profile
 - ADDITIONAL INFORMATION: languages and availability from profile data
 - Every achievement bullet: SMART form, every distinct quantifiable figure **bolded** (see rule 8)
+- Never volunteer a weakness, gap, limitation or how recent an experience is; present only what the candidate has done
 - Write a plain "&" — never "\\&" or any other backslash escape
 - One blank line between sections and between roles, none directly under a header, none inside the contact block
 {"- If recruiter resume-adjustment guidance was supplied above, weave it in naturally (headline framing, which bullets/section lead) — do not quote it or add a visible heading for it (see rule 17)" if resume_adjustments_text else ""}
@@ -1340,12 +1406,18 @@ Layout rules:
         cacheable_prefix=SHARED_CONTEXT_BLOCK,
     )
     resume_text = strip_markdown_escapes(resume_text)
-    resume_text = enforce_fixed_ai_section(resume_text, template_txt)
+    resume_text = enforce_section(resume_text, AI_SECTION_TITLE, relevance_plan["ai"], "PROFESSIONAL EXPERIENCE")
+    resume_text = enforce_section(resume_text, SOFT_TITLE, soft_lines(relevance_plan), "EDUCATION & TECHNICAL CERTIFICATIONS")
     resume_text = cap_role_bullets(resume_text)
     resume_text = soften_experience_years(resume_text)
     resume_text = tighten_contact_header(resume_text)
     resume_text = normalize_blank_lines(resume_text)
     warn_if_autogen_mentioned(resume_text, "Resume")
+    if document_problems(resume_text):
+        print(f"  ⚠️  Resume may mention a weakness — review: {document_problems(resume_text)}")
+    for _w in check_experience_figures(resume_text, relevance_plan):
+        plan_warnings.append(_w)
+        print(f"  ⚠️  {_w}")
     word_count = len(resume_text.split())
     if word_count > RESUME_WORD_WARN:
         print(f"  ⚠️  Resume is {word_count} words (> {RESUME_WORD_WARN}) — check it fits 4 pages")
@@ -1376,12 +1448,9 @@ if run_coverletter:
         "Rules:\n"
         "1. ALL claims and achievements must come ONLY from the candidate profile data provided — no fabrication.\n"
         "2. Write in first person, confident executive tone, not generic or templated.\n"
-        "3. The letter must be 5 tight paragraphs (plus sign-off), fit on a SINGLE printed page, and stay concise — target roughly 350-420 words of body text total (salutation through sign-off, excluding the header block) — a hiring manager should be able to read it quickly, not a company-by-company stat dump. Cover ONLY the 5 most recent entries in `professional_experience` (skip any entries beyond the 5th — those are early-career/entry-level roles from before the candidate's senior IT career began and are not relevant to the senior leadership positions now being targeted; if the array has fewer than 5 entries, cover all of them):\n"
-        "   Para 1 — Declarative opening: name the 5 most recent companies from `professional_experience`, in the exact same order as that array (most recent first) — e.g. 'Across [Company A], [Company B], [Company C], [Company D], and [Company E], I have led global infrastructure teams, stabilized mission-critical environments, and delivered measurable business impact across APAC, EMEA, and North America.' State cross-career impact directly. Do NOT open with a 'why this role at this company' framing or restate what the role/company does — the reader already knows that.\n"
-        "   Para 2 — Recommendations summary ONLY (see rule 12) — a short, standalone paragraph, 1-2 sentences, immediately after the opening. No achievement detail here; it exists purely as a social-proof beat before the substantive achievement paragraphs.\n"
-        "   Para 3 — The 2-3 strongest, most JD-relevant, ATS-strengthening quantified achievements in the ENTIRE letter, drawn from whichever of the 5 companies are most relevant to this JD — go deep here with real numbers; this is the letter's substantive core, not an exhaustive company-by-company stat dump.\n"
-        "   Para 4 — The remaining companies from the 5, covered briefly (role/scope plus at most one light achievement each, roughly one sentence per company) so continuity and keyword coverage are preserved without repeating Para 3's depth. The oldest of the 5 (typically Merrill Lynch) may close this paragraph with a brief early notable recognition/award as a 'leadership foundation' note if the profile documents one.\n"
-        "   Para 5 — Innovation/transformation/people leadership as a differentiator, then closing: call to action, enthusiasm, availability — combine into one final paragraph to keep the letter tight.\n"
+        "3. The letter is led by THIS JD, not by a fixed recipe: 4 or 5 tight paragraphs plus sign-off, on a SINGLE printed page, about 300-400 words of body text. "
+        "Open with the candidate's strongest evidence for the top requirement in the relevance plan; each following paragraph answers one or two further high-priority requirements with the best selected achievements. "
+        "Group by requirement, not company by company; there is no need to name every employer. Draw evidence only from the 5 most recent `professional_experience` entries. Close with availability and a call to action.\n"
         "4. Use semantic matching to connect adjacent experience from the profile to the JD without overstating direct domain experience.\n"
         "5. Never claim direct experience with named domain-specific tools, standards, or industries unless they are explicitly present in the profile data.\n"
         "6. Do NOT use generic phrases like 'I am writing to apply for'. Open with impact.\n"
@@ -1390,11 +1459,12 @@ if run_coverletter:
         "9. Do not state the exact computed years-of-experience figure (e.g. '27 years' or '27.33 years'). A rounded, approximate figure like '25+ years' is acceptable if it strengthens positioning, but default to 'extensive years'/'extensive experience' when no rounding is natural. For any SINGLE company's tenure, never use a precise decimal duration (e.g. '9.5 years') — use a rounded phrase like 'nearly a decade' or a whole-number-plus figure instead.\n"
         "10. The header block is ONLY: candidate name, location, phone | email, LinkedIn, website — one line each, no blank lines between them. Do NOT include a date line, a recipient name line ('Hiring Manager'), or a company name line anywhere before the salutation. Go directly from the header block to 'Dear Hiring Manager,'.\n"
         "11. Output ONLY the cover letter text — no preamble, no commentary (the ** bold markers from rules 7-8 are the one exception — those are expected).\n"
-        + ("12. A RECOMMENDATIONS SUMMARY block may be supplied below (pre-computed, real counts — never invent a different number or theme). If present, it MUST form Para 2 on its own (see rule 3) — one brief sentence of social proof citing the exact total-recommendations count and choosing whichever 2-3 listed themes are most relevant to THIS JD's priorities — do not always pick the same fixed themes across different JDs, and do not name individual recommenders or quote a specific recommendation verbatim unless the block explicitly provides a quotable line.\n" if recommendations_summary else "")
+        + ("12. A RECOMMENDATIONS SUMMARY block may be supplied below (real counts — never invent a different number or theme). It is optional: use one short sentence only where it supports a JD requirement, never as a paragraph of its own.\n" if recommendations_summary else "")
         + ("13. Recruiter resume-adjustment guidance (below) may be supplied — it comes from this JD's own Match Scorecard. Apply it ONLY to tone, emphasis, and which existing achievements get foregrounded. It must NEVER be used to introduce a fact, figure, project, or claim that is not already present in the candidate profile data. Never print the guidance verbatim or add a visible heading for it.\n" if resume_adjustment else "")
         + "16. Never mention, hint at or imply that any AI tool or platform of the candidate generates, tailors, drafts, scores or matches resumes, cover letters, scorecards or job descriptions. The Ask Career AI site may only be described as a place where anyone can ask about the candidate's work experience.\n"
         + "17. Never state or imply a number of years or decades of total experience (no '25+ years', no 'over two decades'); write 'extensive experience'. For a single role's tenure give no duration at all — the dates already show it. This overrides rule 9.\n"
-        + "14. CROSS-PARAGRAPH DEDUPLICATION (non-negotiable): the SAME quantified achievement or figure must not be restated in more than one paragraph — an achievement used in Para 3's deep-dive must NOT reappear (even reworded) in Para 4's brief per-company mentions, and vice versa. Each distinct achievement/figure appears exactly once in the whole letter.\n"
+        + "14. CROSS-PARAGRAPH DEDUPLICATION (non-negotiable): each achievement or figure appears in exactly one paragraph, even if reworded.\n"
+        + "18. Never volunteer a weakness, gap, limitation, what the candidate has not done, how recent an experience is, or a promise to learn. Silence on anything without evidence.\n"
         + "15. Never restate, paraphrase, or summarize the employer's own business description, mission, or the JD's stated requirements/wants back to the reader anywhere in the letter — the hiring manager already knows their own company and their own job posting. Every sentence must be evidence about the candidate's fit, never a restatement of what the JD said it wants.\n"
     )
 
@@ -1421,6 +1491,7 @@ if run_coverletter:
 
     COVERLETTER_USER = f"""
 {COVERLETTER_TASK_RULES}
+{plan_block(relevance_plan, profile, include_resume_sections=False)}
 {coverletter_adjustment_block}{recommendations_summary_block}
 === LETTER HEADER DETAILS ===
 Name     : {name}
@@ -1439,22 +1510,15 @@ Structure:
 - Letter header block, exactly these lines with no blank lines between them: Name / Location / Phone | Email / LinkedIn / Website
 - No date line, no recipient name line, no company name line
 - Salutation: Dear Hiring Manager,
-- 5 tight paragraphs as described in the rules above, plus sign-off — cover only the 5 most recent `professional_experience` entries (see rule 3), and keep the whole letter to ONE printed page, ~350-420 words of body text (see rule 3)
+- 4 JD-led paragraphs as described in rule 3, plus sign-off, on ONE printed page: no more than 340 words from the salutation to the signature
 - Professional sign-off
 
-Key themes to hit (using only profile facts):
-- The highest-priority business and technology themes from this specific JD — align to them through the candidate's own evidence, never by restating the JD's own words about what the employer wants (see rule 15)
-- Strong transferable leadership, operational, cybersecurity, transformation, vendor, and stakeholder evidence from the profile where relevant
-- Budget governance and measurable savings where they support the business case
-- Team building, coaching, and cross-functional partnership where relevant to the JD
-- AI/automation innovation as a differentiator when it genuinely supports the role
-- Immediate availability, Hong Kong-based, and Cantonese-speaking only if helpful and supported by the profile
-- Use semantic alignment: connect adjacent evidence honestly rather than waiting for exact keyword matches
+Content comes from the relevance plan above: its highest-priority requirements, answered with its selected achievements.
 - Bold every distinct quantified achievement and every company/title mention (see rules 7-8)
 - Do not state an exact years-of-experience number anywhere (see rule 9)
 - No date/recipient-name/company lines before the salutation (see rule 10)
 - No achievement/figure may repeat across paragraphs, and never restate the employer's own business/JD back to them (see rules 14-15)
-{"- If a RECOMMENDATIONS SUMMARY block was supplied above, it must form its own short Para 2 (see rules 3 and 12) — do not bury it inside an achievement paragraph" if recommendations_summary else ""}
+{"- A RECOMMENDATIONS SUMMARY is available: use at most one sentence of it, only where it supports a requirement (see rule 12)" if recommendations_summary else ""}
 {"- If recruiter resume-adjustment guidance was supplied above, weave it into tone/emphasis only — do not quote it or add a visible heading for it (see rule 13)" if resume_adjustments_text else ""}
 """
 
@@ -1462,11 +1526,24 @@ Key themes to hit (using only profile facts):
         SHARED_SYSTEM_PROMPT, COVERLETTER_USER, max_tokens=8000, label="Cover Letter",
         cacheable_prefix=SHARED_CONTEXT_BLOCK,
     )
+    _issues = document_problems(coverletter_text)
+    if _issues or cover_body_words(coverletter_text) > COVER_BODY_MAX_WORDS:
+        print(f"  ↻  Rewriting cover letter ({cover_body_words(coverletter_text)} words; weakness wording: {_issues or 'none'})")
+        coverletter_text = call_llm(
+            SHARED_SYSTEM_PROMPT,
+            COVERLETTER_USER + "\n=== PREVIOUS DRAFT TO FIX ===\n" + coverletter_text
+            + f"\n=== FIX ===\nRewrite it in 4 paragraphs, at most 320 words from salutation to signature. Delete every mention of gaps or limits {_issues}. Output only the letter.\n",
+            max_tokens=8000, label="Cover Letter rewrite", cacheable_prefix=SHARED_CONTEXT_BLOCK,
+        )
     coverletter_text = strip_markdown_escapes(coverletter_text)
     coverletter_text = soften_experience_years(coverletter_text)
     coverletter_text = clean_coverletter_header(coverletter_text, employer_display)
     coverletter_text = normalize_blank_lines(coverletter_text)
     warn_if_autogen_mentioned(coverletter_text, "Cover letter")
+    if document_problems(coverletter_text):
+        print(f"  ⚠️  Cover letter still mentions a weakness — review: {document_problems(coverletter_text)}")
+    if cover_body_words(coverletter_text) > COVER_BODY_MAX_WORDS:
+        print(f"  ⚠️  Cover letter is {cover_body_words(coverletter_text)} words — check it fits one page")
     print("  ✓  Cover Letter complete")
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1516,6 +1593,15 @@ if run_coverletter and coverletter_text:
     OUT_COVERLETTER.write_text(cl_header + coverletter_text, encoding="utf-8")
     print(f"  ✅  Cover Letter → {OUT_COVERLETTER.relative_to(ROOT)}")
     maybe_convert_to_docx(OUT_COVERLETTER, "Cover Letter")
+
+if relevance_plan:
+    report_dir = OUT_BASE / "RelevanceReport"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    report_path = report_dir / f"RELEVANCE_{employer}{_role_tag}_{DATE_STAMP}.md"
+    report_path.write_text(
+        report_text(relevance_plan, profile, f"{employer} | {role_slug.replace('_', ' ')}", plan_warnings),
+        encoding="utf-8")
+    print(f"  ✅  Relevance report → {report_path.relative_to(ROOT)}")
 
 print(f"\n  Output folder: data_processed/{employer}/")
 

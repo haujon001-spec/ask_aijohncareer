@@ -319,6 +319,38 @@
         ],
         "project_name": "Enterprise ITSM/ETL Automation",
         "repo_visibility": "n/a"
+      },
+      {
+        "id": "hanoi36_feedback",
+        "title": "Hanoi 36 Restaurant Automation",
+        "repo": "hanoi36-feedback-poc",
+        "category": "Business Automation",
+        "status": "Live - QR web form, vouchers, scheduled sync and notifications",
+        "period": "2026 - present",
+        "resume_bullet": "Hanoi 36 Restaurant Automation - Deployed QR-code guest feedback in 4 languages with free-drink vouchers for a restaurant in Mong Kok, Hong Kong, plus scheduled Google Sheets sync, a portal dashboard, daily email summaries and notifications.",
+        "description": "Deployed QR-code guest feedback in 4 languages with free-drink vouchers for a restaurant in Mong Kok, Hong Kong, plus scheduled Google Sheets sync, a portal dashboard, daily email summaries and notifications.",
+        "tech_stack": [
+          "Python",
+          "Flask",
+          "SQLite",
+          "Docker",
+          "Google Sheets"
+        ],
+        "key_features": [
+          "QR-code guest feedback in 4 languages",
+          "Free-drink vouchers",
+          "Scheduled Google Sheets sync",
+          "Portal dashboard",
+          "Daily email summaries and notifications"
+        ],
+        "impact": "Collects restaurant guest feedback and automates daily reporting.",
+        "transferable_skills": [
+          "Automation",
+          "Customer experience",
+          "Delivery"
+        ],
+        "project_name": "Hanoi 36 Restaurant Automation",
+        "repo_visibility": "private"
       }
     ],
     "linkedin_recommendations": [

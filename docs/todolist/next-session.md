@@ -1,5 +1,9 @@
 # Next session — written 26 October 2026 (session closed; resume with `/next-session`)
 
+> **UPDATE 4 Dec (final) — JD-driven selection DEPLOYED to the VPS and committed locally** (not pushed). VPS profile includes Hanoi 36 plus the 5 Nov edits, so Pull (not Push) is safe now.
+
+> **UPDATE 4 Dec (late night) — JD-driven selection + Edge/Morgan Stanley 8 bullets BUILT, awaiting user review; NOT committed/deployed.** Deploy needs: `jd_scorecard_resume_v2.py`, `resume_relevance.py`, `Dockerfile.jd-api`, and appending the Hanoi 36 project to the VPS profile (do not overwrite it).
+
 > **UPDATE 4 Dec (night) — gap correction (5 Nov) COMMITTED `3a476b3` and DEPLOYED.** Supersedes the "uncommitted / checkout pending commit" notes below. Still open: user's logged-in click-through and one real Approve run.
 
 > **UPDATE 4 Dec (late) — AI Breeds "two providers" applied to laptop + VPS profiles.** User will sync the 5 Nov VPS profile edits to the laptop manually (Pull, not Push); the VPS copy already includes today's Merrill and two-provider changes. Open: which two providers (tech_stack still lists the old names).

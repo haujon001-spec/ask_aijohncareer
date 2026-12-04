@@ -43,3 +43,16 @@ VPS deploy and git commit wait for the user's review of the new resume.
 
 ## Two providers everywhere (4 Dec 2026) — supersedes the "profile entry not changed" note
 AI Breeds wording in `john_profile.json` (laptop and VPS, targeted edit) now says two-provider fallback, and the named five-provider chain was removed. `tech_stack` provider names left as they were. Backups: `archive/john_profile.json.20261204_V4.bak`; VPS `/root/backup_pre_two_providers_20261204/`.
+
+## JD-driven selection (4 Dec 2026) — supersedes the fixed AI text, soft-skill and cover-letter recipe notes above
+- New `scripts/resume_relevance.py` (added to `Dockerfile.jd-api`). One extra LLM call per JD picks achievements by ID, competency headings, soft skills (only exact profile strings) and the order/wording of the same four AI highlights (template holds the approved facts; new figures are rejected).
+- Resume and cover letter share the saved plan: `data_processed/<Employer>/RelevanceReport/PLAN_*.json`, with a readable `RELEVANCE_*.md` (never send it to an employer).
+- Bullets per role: 10 / 10 / 8 / 8 / 4 / 2 / 2.
+- Cover letter is led by the JD (4 paragraphs, one page); it is rewritten once if too long or if it volunteers a weakness.
+- Fixed silent truncation: the profile was cut at 100,000 characters (soft skills, languages lost) and the JD blueprint at 6,000. Over-limit is now an error.
+- Hanoi 36 added to `john_profile.json` `ai_projects` (laptop only so far).
+- Verified (Sonnet) on Goldman Sachs and Citi: resumes 4 pages, cover letters 1 page, bullet counts exact; the two jobs shared 12 of 44 selected achievements in the first run. Not tested: portal run, DeepSeek/Haiku, VPS.
+- Backups: `archive/*.20261204_V5.bak`, `archive/dynamic_04DEC2026_run1/`. Not committed or deployed.
+
+## JD-driven selection deployed (4 Dec 2026) — supersedes "Not committed or deployed"
+`jd-api` rebuilt with the two scripts and `Dockerfile.jd-api`; Hanoi 36 appended to the VPS profile (nothing else changed). Verified with a throwaway Goldman resume + cover letter run in a `jd-api` container: bullets 10/10/8/8/4/2/2, soft skills from the profile, letter 321 words from salutation, shared plan reused, no errors; site and health checks 200. Page counts not checkable on Linux. Rollback: image `john-career-copilot-jd-api:pre_dynamic`, files in `/root/backup_pre_dynamic_20261204/`.
