@@ -1,5 +1,26 @@
 # Next session — written 26 October 2026 (session closed; resume with `/next-session`)
 
+> # START HERE — next session (written end of 4 Dec 2026; supersedes all older notes below)
+> **Done and live on the VPS (committed locally, NOT pushed):** 4-page resume; bullets 10/10/8/8/4/2/2; JD-driven selection of achievements, soft skills and AI highlights (`scripts/resume_relevance.py`); JD-led one-page cover letter; fixed profile/blueprint truncation; gap correction (5 Nov). Guide: `docs/guides/RESUMELENGTH4PAGES_04DEC2026.md`.
+>
+> ## For the user to do / report back
+> 1. Live portal (sign in, reload): run one job end to end; open in Word (resume 4 pages, cover letter 1 page); read the bullets before sending.
+> 2. Test gap correction logged in: Reject first, then one real Approve & regenerate.
+> 3. Laptop: **Pull from VPS (never Push)** — VPS profile has the 5 Nov edits, Merrill months, two-provider wording and Hanoi 36. If gap correction is approved on the VPS, pull after that.
+>
+> ## Open items / decisions
+> - Show the relevance report on the portal Reports step? (offered; it is only a file under `data_processed/<Employer>/RelevanceReport/`).
+> - AI Breeds: which two providers? `tech_stack` in the profile still lists the old names; public `pets` README still says five.
+> - Ask Career profile entry still mentions resume/cover-letter generation (user decided: leave it).
+> - Goldman Education line had a stray "2020" in an earlier run — check new outputs.
+> - Not tested: DeepSeek/Haiku with the new selection step, `--pdf` with the new layout, `/portal2`.
+> - GitHub push of local commits: only on request. `soul.md` has an uncommitted user edit.
+> - Old drafts ending `_152712`, `_154952`, `_162324` in `data_processed/GoldmanSachs/resume/docx/` (delete only if the user says so).
+> - Older backlog: mobile JD-step layout, History card layout, top header clipping, Android hardware Back, model checker, `npm audit fix`.
+>
+> ## Rollback tags on the VPS
+> `jd-api:pre_dynamic` (before today's last deploy), `app`/`jd-api:pre_gapfix`, `jd-api:pre_resume4p`.
+
 > **UPDATE 4 Dec (final) — JD-driven selection DEPLOYED to the VPS and committed locally** (not pushed). VPS profile includes Hanoi 36 plus the 5 Nov edits, so Pull (not Push) is safe now.
 
 > **UPDATE 4 Dec (late night) — JD-driven selection + Edge/Morgan Stanley 8 bullets BUILT, awaiting user review; NOT committed/deployed.** Deploy needs: `jd_scorecard_resume_v2.py`, `resume_relevance.py`, `Dockerfile.jd-api`, and appending the Hanoi 36 project to the VPS profile (do not overwrite it).
