@@ -40,7 +40,7 @@ function JDWizard() {
       )}
 
       {step === 'reports' && (
-        <JDReportsStep result={runResult} onBackToRun={() => setStep('run')} />
+        <JDReportsStep result={runResult} onBackToRun={() => setStep('run')} enableGapFix onResultUpdate={setRunResult} />
       )}
     </div>
   )

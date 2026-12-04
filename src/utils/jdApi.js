@@ -209,6 +209,26 @@ export function approveProfileUpdate({ proposalId, approvedItemIds }) {
   })
 }
 
+// Gap correction (5 Nov 2026): challenge one scorecard gap, review the polished
+// draft, then approve (reuses approveProfileUpdate) or reject.
+export function proposeGapCorrection({ jdFile, gap, conversation, llm, customModel }) {
+  return request('/api/profile/gap-correction/propose', {
+    method: 'POST',
+    body: JSON.stringify({ jdFile, gap, conversation, llm, customModel })
+  })
+}
+
+export function rejectGapCorrection(proposalId) {
+  return request(`/api/profile/gap-correction/${encodeURIComponent(proposalId)}`, { method: 'DELETE' })
+}
+
+export function backupOutputsForGapFix(jdFile) {
+  return request('/api/profile/gap-correction/backup-outputs', {
+    method: 'POST',
+    body: JSON.stringify({ jdFile })
+  })
+}
+
 // Normalizes the two download-path shapes returned by the API:
 //  - /api/jd/run's downloadUrls are already-prefixed: "/api/download/Acme/ScoreCard/txt/x.txt"
 //  - /api/history's scorecard/resume/coverLetter fields are repo-relative: "data_processed/Acme/ScoreCard/txt/x.txt"

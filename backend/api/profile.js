@@ -8,6 +8,7 @@ import { resolveWithinRoot, PathGuardError } from '../lib/pathGuard.js';
 import { callLlmJson, LlmClientError } from '../lib/llmClient.js';
 import { isNearDuplicate, normalize } from '../lib/textSimilarity.js';
 import { SECTION_KEYS, SECTION_SCHEMAS, LLM_PROPOSABLE_SECTIONS } from '../../shared/profileSchema.js';
+import { deriveJdMetadata } from '../lib/jdNaming.js';
 
 const PENDING_DIR_NAME = '.pending-proposals';
 const PENDING_TTL_MS = 24 * 60 * 60 * 1000;
@@ -146,6 +147,87 @@ function validateProposal(proposal, { profile, normalizedSourceText }) {
   }
 
   return reasons;
+}
+
+
+// ── Gap correction (5 Nov 2026) ─────────────────────────────────────────────
+// The scorecard's Gaps section is sometimes wrong because the profile lacks
+// the evidence or words it differently from the JD. The user challenges one
+// gap in plain words; the LLM may ask 1-2 follow-ups, then drafts polished,
+// recruiter-ready profile additions. Nothing is written until the user approves
+// (the existing /update-from-resume/approve endpoint does the write).
+const GAP_SYSTEM_PROMPT = `You are a top-tier executive resume writer helping John Hau correct a false or overstated GAP in a \
+JD-match scorecard. The gap exists because his career profile (JSON) lacks the evidence or words it differently from the JD. \
+The user tells you, in his own words, what he really did. You turn that into polished, recruiter-ready profile content.
+
+Two possible replies (strict JSON only, no prose):
+
+A) You need more facts — ONLY if the user's note is too vague to write a truthful bullet, and only when "mustDraft" is false:
+{"status":"needs_followup","questions":["<question 1>","<optional question 2>"]}
+Ask at most 2 short, concrete questions (e.g. team size, which product/version, what the outcome was).
+
+B) Draft the additions:
+{"status":"draft","summary":"<one sentence: how this closes the gap honestly>","proposals":[ {...} ]}
+
+Rules for proposals:
+- Every proposal needs "section" chosen ONLY from: ${LLM_PROPOSABLE_SECTIONS.join(', ')}; "operation" is "upsertEntry" (objectArray sections) or \
+"appendStrings" (stringArray sections; core_competencies needs "field" = category name; a new highlight inside an EXISTING \
+professional_experience entry uses section="professional_experience", field="highlights", and "identity" = that entry's company/title/period \
+EXACTLY as in the valid identity list in the user message — a JSON object {"company","title","period"}, never a string). Prefer 1-2 proposals: a highlight under the role where the work happened, and optionally a skill/competency line.
+- "groundingQuote" must be a short VERBATIM excerpt of the USER's own words (copy exactly, same spelling) that supports the fact.
+- POLISH THE WORDING: fix typos and grammar, write one SMART-form bullet in past tense, third person implied, with the single most \
+important phrase wrapped in **double asterisks**, matching the style of existing professional_experience[].highlights. Use the JD's \
+terminology where it honestly maps (for example Windows 365 = Cloud PC) so a keyword scan matches, but never overstate.
+- HONESTY IS NON-NEGOTIABLE: use only facts the user stated or that are already in the profile. Never invent tools, versions, numbers, \
+dates, team sizes or outcomes. Keep the level of involvement exactly as stated: if the user led, guided or governed a team, write \
+"led / directed / provided technical guidance / governed", NOT "built / configured / deployed" unless he said he did that hands-on. \
+Never claim direct hands-on experience with a product he only managed, supported as a user, or piloted.
+- "rationale": one sentence for the human reviewer. Do not repeat content already in the profile.`;
+
+function buildGapUserPrompt({ profile, jdText, gap, conversation, mustDraft }) {
+  const convo = conversation
+    .map((m) => `${m.role === 'user' ? 'USER' : 'ASSISTANT'}: ${m.text}`)
+    .join('\n');
+  return `=== Job description ===
+${jdText}
+
+=== The gap being challenged (from the scorecard) ===
+${gap}
+
+=== Conversation so far ===
+${convo}
+
+=== Valid "identity" objects for professional_experience (copy one EXACTLY, as a JSON object, never a string) ===
+${JSON.stringify((profile.professional_experience || []).map((e) => ({ company: e.company, title: e.title, period: e.period })), null, 2)}
+
+=== Current authoritative profile (JSON) ===
+${JSON.stringify(profile, null, 2)}
+
+mustDraft: ${mustDraft ? 'true — do NOT ask more questions, reply with status "draft"' : 'false'}
+
+Each proposal object: { "section", "operation", "identity"?, "field"?, "entry"?, "items"?, "groundingQuote", "rationale" }`;
+}
+
+// LLMs sometimes emit a professional_experience identity as "A | B | C" text and pick
+// upsertEntry for what is really a highlight append. Repair both before validating.
+function normalizeGapProposal(proposal, profile) {
+  const p = { ...proposal };
+  if (typeof p.identity === 'string' && p.section === 'professional_experience') {
+    const parts = p.identity.split('|').map((x) => normalize(x));
+    const match = (profile.professional_experience || []).find((e) =>
+      [e.company, e.title, e.period].every((v) => parts.includes(normalize(v)))
+    );
+    if (match) p.identity = { company: match.company, title: match.title, period: match.period };
+  }
+  if (p.operation === 'upsertEntry' && !p.entry && Array.isArray(p.items) && p.items.length > 0) {
+    p.operation = 'appendStrings';
+  }
+  return p;
+}
+
+function gapfixDateStamp(d = new Date()) {
+  const mon = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][d.getMonth()];
+  return `${String(d.getDate()).padStart(2, '0')}${mon}${d.getFullYear()}`;
 }
 
 // Real write/version-management routes for src/data/john_profile.json,
@@ -307,6 +389,125 @@ export function createProfileRouter({ projectRoot }) {
     const newEnvelope = writeEnvelope(nextProfile);
     fs.unlinkSync(resolvedPending);
     res.json({ success: true, timestamp: newEnvelope.timestamp, profile: newEnvelope.profile, backup: backup.filename });
+  });
+
+  // Gap correction — step 1 (and 2): ask follow-ups or draft polished proposals.
+  // Body: { jdFile, gap, conversation: [{role:'user'|'assistant', text}], llm, customModel }.
+  router.post('/gap-correction/propose', async (req, res) => {
+    const { jdFile, gap, conversation, llm, customModel } = req.body || {};
+    if (!jdFile || typeof gap !== 'string' || !gap.trim()) {
+      return res.status(400).json({ success: false, error: 'jdFile and gap are required' });
+    }
+    if (!Array.isArray(conversation) || !conversation.some((m) => m?.role === 'user' && m.text?.trim())) {
+      return res.status(400).json({ success: false, error: 'conversation must contain at least one user message' });
+    }
+    const convo = conversation
+      .filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.text === 'string' && m.text.trim())
+      .map((m) => ({ role: m.role, text: m.text.slice(0, 4000) }));
+
+    let jdAbsPath;
+    try {
+      jdAbsPath = resolveWithinRoot(path.join(projectRoot, 'data_raw', 'jd', 'txt'), jdFile, { allowedExtensions: ['.txt'] });
+    } catch (err) {
+      if (err instanceof PathGuardError) return res.status(err.statusCode).json({ success: false, error: err.message });
+      throw err;
+    }
+    if (!fs.existsSync(jdAbsPath)) {
+      return res.status(404).json({ success: false, error: `JD file not found: ${jdFile}` });
+    }
+
+    pruneStalePending();
+    const profile = readEnvelope().profile;
+    const mustDraft = convo.some((m) => m.role === 'assistant');
+
+    let result;
+    try {
+      result = await callLlmJson({
+        projectRoot,
+        llm: llm || 'sonnet',
+        customModel,
+        systemPrompt: GAP_SYSTEM_PROMPT,
+        userPrompt: buildGapUserPrompt({ profile, jdText: fs.readFileSync(jdAbsPath, 'utf-8'), gap: gap.slice(0, 3000), conversation: convo, mustDraft }),
+        maxTokens: 6000,
+        label: 'Gap Correction',
+      });
+    } catch (err) {
+      if (err instanceof LlmClientError) return res.status(err.statusCode).json({ success: false, error: err.message });
+      throw err;
+    }
+
+    if (result.status === 'needs_followup' && !mustDraft && Array.isArray(result.questions) && result.questions.length > 0) {
+      return res.json({ success: true, status: 'needs_followup', questions: result.questions.slice(0, 2).map(String) });
+    }
+
+    // Grounding source = the user's own words only.
+    const normalizedSourceText = normalize(convo.filter((m) => m.role === 'user').map((m) => m.text).join(' '));
+    const kept = [];
+    const rejected = [];
+    for (const rawProposal of Array.isArray(result.proposals) ? result.proposals : []) {
+      const proposal = normalizeGapProposal(rawProposal, profile);
+      const reasons = validateProposal(proposal, { profile, normalizedSourceText });
+      if (reasons.length === 0) kept.push({ id: crypto.randomUUID(), ...proposal });
+      else rejected.push({ ...proposal, reasons });
+    }
+    if (kept.length === 0) {
+      return res.json({ success: true, status: 'no_proposal', rejected, summary: result.summary || null });
+    }
+
+    const proposalId = crypto.randomUUID();
+    fs.mkdirSync(pendingDir(), { recursive: true });
+    fs.writeFileSync(
+      path.join(pendingDir(), `${proposalId}.json`),
+      JSON.stringify({ proposalId, createdAt: new Date().toISOString(), source: 'gap-correction', items: kept }, null, 2),
+      'utf-8'
+    );
+    res.json({ success: true, status: 'draft', proposalId, summary: result.summary || null, items: kept, rejected });
+  });
+
+  // Gap correction — Reject: discard the pending draft. Profile untouched.
+  router.delete('/gap-correction/:proposalId', (req, res) => {
+    let resolved;
+    try {
+      resolved = resolveWithinRoot(pendingDir(), `${req.params.proposalId}.json`, { allowedExtensions: ['.json'] });
+    } catch (err) {
+      if (err instanceof PathGuardError) return res.status(err.statusCode).json({ success: false, error: err.message });
+      throw err;
+    }
+    if (fs.existsSync(resolved)) fs.unlinkSync(resolved);
+    res.json({ success: true });
+  });
+
+  // Before regenerating, copy today's same-name outputs for this JD (they would be
+  // overwritten by the re-run) into backup/gapfix-outputs/<timestamp>/ — golden rule.
+  router.post('/gap-correction/backup-outputs', (req, res) => {
+    const { jdFile } = req.body || {};
+    if (!jdFile || typeof jdFile !== 'string') {
+      return res.status(400).json({ success: false, error: 'jdFile is required' });
+    }
+    const { employer, roleTag } = deriveJdMetadata(path.basename(jdFile, '.txt'));
+    const stamp = gapfixDateStamp();
+    const runTs = new Date().toISOString().replace(/[:.]/g, '-');
+    const tail = `_${employer}${roleTag}_${stamp}`;
+    const types = {
+      ScoreCard: (base) => base === `JD_SCORECARD_${employer}${roleTag}_${stamp}`,
+      resume: (base) => base.startsWith('JohnHauResume') && base.endsWith(tail),
+      CoverLetter: (base) => base === `JohnHauCoverLetter_${employer}${roleTag}_${stamp}`,
+    };
+    const copied = [];
+    for (const [dir, matches] of Object.entries(types)) {
+      for (const ext of ['txt', 'docx', 'pdf']) {
+        const folder = path.join(projectRoot, 'data_processed', employer, dir, ext);
+        if (!fs.existsSync(folder)) continue;
+        for (const name of fs.readdirSync(folder)) {
+          if (!name.endsWith(`.${ext}`) || !matches(path.basename(name, `.${ext}`))) continue;
+          const dest = path.join(BACKUP_DIR, 'gapfix-outputs', runTs, employer, dir, ext);
+          fs.mkdirSync(dest, { recursive: true });
+          fs.copyFileSync(path.join(folder, name), path.join(dest, name));
+          copied.push(`${dir}/${ext}/${name}`);
+        }
+      }
+    }
+    res.json({ success: true, copied, backupFolder: `backup/gapfix-outputs/${runTs}` });
   });
 
   // Version history — parts (c)/(d).

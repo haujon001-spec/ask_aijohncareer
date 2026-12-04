@@ -92,7 +92,7 @@ function JDRunStep({ initialJdFile, onComplete }) {
       if (response.cancelled) {
         setCancelledMsg(`Run stopped — steps already completed before the stop were kept (${response.jdFile}).`)
       } else {
-        onComplete(response)
+        onComplete({ ...response, customModel })
       }
     } catch (err) {
       if (err.status === 409) {

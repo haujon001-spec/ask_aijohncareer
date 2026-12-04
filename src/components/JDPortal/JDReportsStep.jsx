@@ -3,6 +3,7 @@ import { toDownloadUrl } from '../../utils/jdApi'
 import DocViewer from './DocViewer'
 import CollapsibleCard from './CollapsibleCard'
 import PdfControl from './PdfControl'
+import GapChallenge, { parseGapItems } from './GapChallenge'
 
 const OUTPUT_LABELS = {
   scorecardTxt: 'Scorecard (.txt)',
@@ -13,9 +14,10 @@ const OUTPUT_LABELS = {
   coverLetterDocx: 'Cover Letter (.docx)'
 }
 
-function JDReportsStep({ result, onBackToRun }) {
+function JDReportsStep({ result, onBackToRun, enableGapFix = false, onResultUpdate }) {
   const [viewing, setViewing] = useState(null) // { path, label } | null
   const [copiedKey, setCopiedKey] = useState(null)
+  const [regenNotice, setRegenNotice] = useState(null)
 
   const handleCopy = async (key, text) => {
     try {
@@ -89,6 +91,35 @@ function JDReportsStep({ result, onBackToRun }) {
             </button>
           </div>
           <pre>{result.outputs.scorecard.gaps}</pre>
+        </div>
+      )}
+
+      {regenNotice && <div className="jd-banner jd-banner--success">{regenNotice}</div>}
+
+      {enableGapFix && onResultUpdate && result.jdFile && result.outputs?.scorecard?.gaps && (
+        <div className="jd-details">
+          <div className="jd-details-header">
+            <strong>Is a gap not really true?</strong>
+          </div>
+          <p style={{ fontSize: 13, color: 'var(--portal-text-muted)', margin: '4px 0 10px' }}>
+            The scorecard only knows what is in your profile. If a gap below is wrong or overstated, tell it what you actually did —
+            you review the polished wording before anything is saved or regenerated.
+          </p>
+          {parseGapItems(result.outputs.scorecard.gaps).map((gap) => (
+            <div key={gap} style={{ marginBottom: 10 }}>
+              <div style={{ fontSize: 13.5, marginBottom: 4 }}>{gap}</div>
+              <GapChallenge
+                gap={gap}
+                jdFile={result.jdFile}
+                llm={result.llm}
+                customModel={result.customModel}
+                onRegenerated={(response) => {
+                  setRegenNotice('Profile updated; Scorecard, Resume and Cover Letter regenerated. The previous versions were backed up under backup/gapfix-outputs/.')
+                  onResultUpdate(response)
+                }}
+              />
+            </div>
+          ))}
         </div>
       )}
 
