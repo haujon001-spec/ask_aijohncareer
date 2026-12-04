@@ -1,5 +1,7 @@
 # Next session — written 26 October 2026 (session closed; resume with `/next-session`)
 
+> **UPDATE 4 Dec (seniority fix):** profile changes approved + saved on the LAPTOP; script rules added and tested (see `docs/guides/SENIORITYPROFILEDRAFT_04DEC2026.md`). NOT committed, NOT on the VPS: do **not** Pull the VPS profile (it would undo them); deploy = push profile + `jd_scorecard_resume_v2.py`, rebuild jd-api, only on the user's go.
+
 > **UPDATE 4 Dec (profile sync) DONE:** VPS profile pulled to laptop, 6 VPS-only items reworded (AIA OneDrive, MS Citrix/GPO, one Microsoft 365 skills line), pushed back; both sides hash-identical; live chat answered the OneDrive fact. Task 1 below is done. Local commits + `soul.md` pushed to GitHub (`bba70b6`).
 > **Answers (user):** project engineers (Win11 ~10, office move ~10) are separate from operational teams; the 12 deskside engineers include the 2 team leads; "mentoring people over the years" confirmed; 300+ applications is the combined total across the 3 yearly DR drills, all passed (100%).
 > **Preferences:** ask questions in multiple-choice form, always. Do not name LLM providers in resumes (the "which two providers" item is dropped).

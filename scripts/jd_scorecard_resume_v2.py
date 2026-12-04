@@ -762,7 +762,7 @@ def build_profile_context(profile):
                 "ai_projects", "core_competencies", "technical_skills",
                 "education_certifications", "languages_spoken",
                 "linkedin_recommendations", "soft_skills", "languages",
-                "key_topics_for_qa"]:
+                "key_topics_for_qa", "global_scope"]:
         if key in profile:
             sections[key] = profile[key]
     text = json.dumps(sections, indent=2, ensure_ascii=False)
@@ -1094,6 +1094,18 @@ if refresh_blueprint or not jd_blueprint:
 # Byte-identical across the Scorecard/Resume/Cover Letter calls below in this run — built
 # once (after any blueprint refresh above) so it can be passed as `cacheable_prefix` to
 # call_llm() and cache-hit on the 2nd/3rd/4th call instead of being reprocessed from scratch.
+# Seniority, progression and scope rules (4 Dec 2026). Part of the shared block so the
+# scorecard, relevance plan, resume and cover letter all assess the career the same way.
+CAREER_GUIDANCE = """=== CAREER SENIORITY AND SCOPE (applies to every task) ===
+- Identify the candidate by `metadata.title`, not by any past job title.
+- The first `professional_experience` entry (AIA, Associate Director) is the most senior and largest leadership role: see its `team_structure`, headcount and budget. Never present Morgan Stanley or any earlier role as the most senior, largest or peak role. Judge seniority by teams, people, budget and ownership, not by title words such as VP or Associate Director. Present the career as a progression.
+- Global, regional and local experience is documented in `global_scope` and the role highlights. Treat JD requirements for leading or working with global, regional or multi-country teams and stakeholders as evidenced by it, naming the role concerned, and do not list this as a gap or missing experience. Do not describe every role as global, and do not claim wider line management than the data states.
+- Recommendations are all dated 2019 and relate to the Morgan Stanley period. Their number and spread of locations may be cited for that period only, never as evidence about AIA, Bank of America or Edge.
+- State strong points as facts and evidence. Never print `global_scope.owner_context` or self-praise adjectives taken from it.
+- For roles with leadership requirements, the AIA team-leadership achievement is core evidence.
+"""
+
+
 def build_shared_context_block(jd_text, jd_blueprint_context, profile_context):
     return f"""=== JOB DESCRIPTION ===
 {jd_text}
@@ -1103,7 +1115,8 @@ def build_shared_context_block(jd_text, jd_blueprint_context, profile_context):
 
 === CANDIDATE PROFILE (single source of truth — all facts from here only, never invent) ===
 {profile_context}
-"""
+
+{CAREER_GUIDANCE}"""
 
 SHARED_CONTEXT_BLOCK = build_shared_context_block(jd_text, jd_blueprint_context, profile_context)
 
@@ -1323,7 +1336,7 @@ if run_resume:
         "12. Never state or imply a number of years or decades of total experience (no '25+ years', no 'over two decades'); write 'extensive experience'. For a single role's tenure give no duration at all — the dates already show it.\n"
         "13. Weave visible people-management evidence into the most recent 2-3 roles specifically (not just a generic soft-skills line) — team leadership, mentoring/coaching, hiring or onboarding, performance management, career development, org design — using only what the profile actually documents (e.g. leading a team of 50+, coaching teams across multiple countries, mentorship and team development).\n"
         "14. Output ONLY the resume text — no preamble, no explanation, no markdown code fences (the ** bold markers from rule 8 are the one exception — those are expected).\n"
-        "15. Professional Summary company references: (a) when naming companies in a list (e.g. \"...financial institutions including X, Y, Z...\"), list them in the exact same order as `professional_experience` in the candidate profile (most recent first) — do NOT copy the reference template's fixed company order verbatim. (b) The reference template's summary includes a dedicated 'spotlight' sentence naming one company and its flagship achievement (e.g. the Morgan Stanley VP / Workspace Virtualization / 120,000 desktops line) — do NOT default to spotlighting Morgan Stanley in every resume regardless of the JD. Instead, choose the spotlight company dynamically: pick whichever role's achievements are most relevant to THIS JD's themes, breaking ties in favor of the most recent role. Rewrite that sentence using that company's own title, scope, and achievements from the profile — only reuse the template's Morgan Stanley wording if Morgan Stanley is genuinely the best fit for this specific JD.\n"
+        "15. Professional Summary company references: (a) when naming companies in a list (e.g. \"...financial institutions including X, Y, Z...\"), list them in the exact same order as `professional_experience` in the candidate profile (most recent first) — do NOT copy the reference template's fixed company order verbatim. (b) The Professional Summary opens with the `metadata.title` identity and the AIA role (the first paragraph MUST state its number of operational teams and its total headcount, e.g. teams and '50+ people'), then shows the progression through earlier roles (list them as 'earlier roles at ...'; never write 'progressed through' before a most-recent-first list); choose the supporting achievements to fit THIS JD.\n"
         + ("16. A RECOMMENDATIONS SUMMARY block may be supplied below (pre-computed, real counts — never invent a different number or theme). If present, weave ONE brief sentence of social proof into the Professional Summary (2nd or 3rd sentence) citing the exact total-recommendations count and choosing whichever 2-3 listed themes are most relevant to THIS JD's priorities — do not always pick the same fixed themes across different JDs, and do not name individual recommenders or quote a specific recommendation verbatim unless the block explicitly provides a quotable line.\n" if recommendations_summary else "")
         + ("17. Recruiter resume-adjustment guidance (below) may be supplied — it comes from this JD's own Match Scorecard. Apply it ONLY to wording, emphasis, section framing, and which existing facts get foregrounded. It must NEVER be used to introduce a fact, figure, project, or claim that is not already present in the candidate profile data — the guidance changes how real facts are presented, never what the facts are. Never print the guidance verbatim or add a visible \"Resume Adjustments\" heading.\n" if resume_adjustment else "")
         + "18. CROSS-SECTION DEDUPLICATION (non-negotiable): the SAME achievement, project, or quantified figure must not appear more than once across the Professional Summary, Core Competencies, the AI & AUTOMATION HIGHLIGHTS section, and the Professional Experience bullets — each distinct achievement is stated in exactly ONE place. If an achievement is highlighted in the Professional Summary, do NOT also write it as a Professional Experience bullet under its company (pick a different bullet for that company/slot instead) — and vice versa. If an AI/automation achievement (e.g. an ITSM/ETL automation project, hours saved, FTE saved) is already covered in the AI & AUTOMATION HIGHLIGHTS section (per rule 6), do NOT also select a Professional Experience bullet at that company restating the same figures — choose a different, non-overlapping bullet for that company/slot instead. AI & AUTOMATION HIGHLIGHTS itself stays fixed per rule 6; this rule only prevents the same fact reappearing a second time elsewhere. This applies even when reworded; do not just paraphrase the same fact to make it look different.\n"
@@ -1371,7 +1384,7 @@ Layout rules:
 - The <angle bracket> items in the template are placeholders: replace them, never print them
 - First infer the 5-8 most important themes from THIS JD (technical, leadership, business, industry, and interpersonal)
 - PROFESSIONAL SUMMARY: two short paragraphs, no more than 110 words together, built on those themes using only profile evidence
-- Follow rule 15(a) for the summary's company list order; mention at most one spotlight achievement
+- Follow rule 15(a) for the summary's company list order; open with the AIA role and show progression (rule 15(b))
 {"- If a RECOMMENDATIONS SUMMARY block was supplied above, add one short social-proof sentence to the Professional Summary using its real count (see rule 16)" if recommendations_summary else ""}
 - CORE COMPETENCIES & TECHNICAL EXPERTISE: exactly 6 bullets, one per heading in the relevance plan, each "**Theme:** skills", no more than 25 words each, covering technical and governance strengths (soft skills have their own section). List only skills, tools and products that appear in the profile data
 - BULLET COUNT RULES (non-negotiable):
